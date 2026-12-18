@@ -1,0 +1,3683 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#090d16" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>HOOPS 3D: 5v5 Pro Basketball</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --bg-dark: #090d16;
+      --glass-bg: rgba(16, 22, 36, 0.72);
+      --glass-border: rgba(255, 255, 255, 0.14);
+      --accent: #ff7b1c;
+      --accent-glow: rgba(255, 123, 28, 0.45);
+      --blue-team: #2b7fff;
+      --red-team: #ff3b4e;
+      --stamina: #22c55e;
+      --energy: #38bdf8;
+      --font-display: 'Chakra Petch', sans-serif;
+      --font-body: 'Inter', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-dark);
+      color: #ffffff;
+      font-family: var(--font-body);
+      touch-action: none;
+      overscroll-behavior: none;
+    }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+    }
+
+    #ui-root {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    #orientation-lock {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: radial-gradient(circle at center, #141e33 0%, #070a12 100%);
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      text-align: center;
+      padding: 24px;
+    }
+
+    #orientation-lock svg {
+      width: 64px;
+      height: 64px;
+      fill: var(--accent);
+      animation: rotatePhone 1.8s ease-in-out infinite alternate;
+    }
+
+    @keyframes rotatePhone {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(-90deg); }
+    }
+
+    @media (orientation: portrait) and (max-width: 900px) {
+      #orientation-lock {
+        display: flex;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="ui-root"></div>
+
+  <div id="orientation-lock">
+    <svg viewBox="0 0 24 24">
+      <path d="M16.48 2.52c3.27 1.55 5.61 4.72 5.97 8.48h1.5C23.44 4.84 18.29 0 12 0l-.66.03 3.81 3.81 1.33-1.32zm-6.25-.77c-.59-.59-1.54-.59-2.12 0L1.75 8.11c-.59.59-.59 1.54 0 2.12l12.02 12.02c.59.59 1.54.59 2.12 0l6.36-6.36c.59-.59.59-1.54 0-2.12L10.23 1.75zm4.6 19.44L2.81 9.17l6.36-6.36 12.02 12.02-6.36 6.36zm-7.31.29C4.25 19.94 1.91 16.76 1.55 13H.05C.56 19.16 5.71 24 12 24l.66-.03-3.81-3.81-1.33 1.32z"/>
+    </svg>
+    <h2 style="font-family: var(--font-display); letter-spacing: 1px;">XOAY NGANG MÀN HÌNH</h2>
+    <p style="color: #94a3b8; font-size: 14px;">Vui lòng xoay ngang điện thoại để có trải nghiệm sân đấu 5v5 tốt nhất.</p>
+  </div>
+
+  <script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+// ===== js/utils.js =====
+
+const COURT_CONSTANTS = Object.freeze({
+  LENGTH: 28.0,
+  WIDTH: 15.0,
+  HALF_LENGTH: 14.0,
+  HALF_WIDTH: 7.5,
+  HOOP_X: 12.425,
+  HOOP_Y: 3.05,
+  HOOP_RADIUS: 0.2286,
+  BACKBOARD_X: 12.8,
+  BACKBOARD_WIDTH: 1.83,
+  BACKBOARD_HEIGHT: 1.07,
+  THREE_POINT_RADIUS: 6.75,
+  KEY_WIDTH: 4.9,
+  KEY_LENGTH: 5.8,
+  FREE_THROW_DIST: 4.225,
+  BALL_RADIUS: 0.1213,
+  GRAVITY: -9.81
+});
+
+const _v1 = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
+
+function clamp(val, min, max) {
+  return Math.max(min, Math.min(max, val));
+}
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
+function damp(a, b, lambda, dt) {
+  return lerp(a, b, 1 - Math.exp(-lambda * dt));
+}
+
+function dampAngle(a, b, lambda, dt) {
+  let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return a + diff * (1 - Math.exp(-lambda * dt));
+}
+
+function dist2DSq(ax, az, bx, bz) {
+  const dx = ax - bx;
+  const dz = az - bz;
+  return dx * dx + dz * dz;
+}
+
+function dist2D(ax, az, bx, bz) {
+  return Math.sqrt(dist2DSq(ax, az, bx, bz));
+}
+
+function formatClock(seconds) {
+  const s = Math.max(0, seconds);
+  const mins = Math.floor(s / 60);
+  const secs = Math.floor(s % 60);
+  if (s < 10) {
+    const tenths = Math.floor((s % 1) * 10);
+    return `${secs}.${tenths}`;
+  }
+  return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+}
+
+function randRange(min, max) {
+  return min + Math.random() * (max - min);
+}
+
+function randInt(min, max) {
+  return Math.floor(randRange(min, max + 1));
+}
+
+function isMobileDevice() {
+  return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
+    (window.innerWidth <= 950 && 'ontouchstart' in window);
+}
+
+function checkThreePointShot(x, z, targetHoopX) {
+  const dx = x - targetHoopX;
+  const dz = z;
+  const dist = Math.sqrt(dx * dx + dz * dz);
+  const isCorner = Math.abs(x) > Math.abs(targetHoopX) - 1.2 && Math.abs(z) > 6.6;
+  return dist >= COURT_CONSTANTS.THREE_POINT_RADIUS || isCorner;
+}
+
+function getTempVec3(x = 0, y = 0, z = 0) {
+  return _v1.set(x, y, z);
+}
+
+function getTempVec3B(x = 0, y = 0, z = 0) {
+  return _v2.set(x, y, z);
+}
+
+class EventBus {
+  constructor() {
+    this.listeners = new Map();
+  }
+
+  on(event, fn) {
+    if (!this.listeners.has(event)) {
+      this.listeners.set(event, new Set());
+    }
+    this.listeners.get(event).add(fn);
+    return () => this.off(event, fn);
+  }
+
+  off(event, fn) {
+    const set = this.listeners.get(event);
+    if (set) set.delete(fn);
+  }
+
+  emit(event, payload) {
+    const set = this.listeners.get(event);
+    if (!set) return;
+    for (const fn of set) {
+      fn(payload);
+    }
+  }
+
+  clear() {
+    this.listeners.clear();
+  }
+}
+
+// ===== js/optimize.js =====
+
+class Optimizer {
+  constructor(renderer, scene, camera) {
+    this.renderer = renderer;
+    this.scene = scene;
+    this.camera = camera;
+
+    this.isMobile = isMobileDevice();
+    this.baseDPR = Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.75 : 2.0);
+    this.currentScale = this.isMobile ? 0.85 : 1.0;
+    this.minScale = 0.55;
+    this.maxScale = 1.0;
+
+    this.fps = 60;
+    this.frameCount = 0;
+    this.fpsTimer = 0;
+    this.drsCooldown = 0;
+    this.autoDRS = true;
+
+    this.frustum = new THREE.Frustum();
+    this.projScreenMatrix = new THREE.Matrix4();
+    this.pools = new Map();
+    this.trackedDisposables = new Set();
+  }
+
+  setQualityPreset(preset) {
+    switch (preset) {
+      case 'low':
+        this.autoDRS = false;
+        this.setResolutionScale(0.65);
+        this.renderer.shadowMap.enabled = false;
+        break;
+      case 'medium':
+        this.autoDRS = true;
+        this.minScale = 0.65;
+        this.setResolutionScale(0.85);
+        this.renderer.shadowMap.enabled = true;
+        break;
+      case 'high':
+      default:
+        this.autoDRS = true;
+        this.minScale = 0.75;
+        this.setResolutionScale(1.0);
+        this.renderer.shadowMap.enabled = true;
+        break;
+    }
+  }
+
+  setResolutionScale(scale) {
+    const clamped = clamp(scale, this.minScale, this.maxScale);
+    if (Math.abs(clamped - this.currentScale) < 0.02) return;
+    this.currentScale = clamped;
+    this.renderer.setPixelRatio(this.baseDPR * this.currentScale);
+  }
+
+  update(dt) {
+    this.frameCount++;
+    this.fpsTimer += dt;
+    if (this.drsCooldown > 0) this.drsCooldown -= dt;
+
+    if (this.fpsTimer >= 0.5) {
+      this.fps = Math.round(this.frameCount / this.fpsTimer);
+      this.frameCount = 0;
+      this.fpsTimer = 0;
+
+      if (this.autoDRS && this.drsCooldown <= 0) {
+        if (this.fps < 48 && this.currentScale > this.minScale) {
+          this.setResolutionScale(this.currentScale - 0.08);
+          this.drsCooldown = 1.5;
+        } else if (this.fps >= 58 && this.currentScale < this.maxScale) {
+          this.setResolutionScale(this.currentScale + 0.05);
+          this.drsCooldown = 3.0;
+        }
+      }
+    }
+  }
+
+  updateFrustum() {
+    this.camera.updateMatrixWorld();
+    this.projScreenMatrix.multiplyMatrices(
+      this.camera.projectionMatrix,
+      this.camera.matrixWorldInverse
+    );
+    this.frustum.setFromProjectionMatrix(this.projScreenMatrix);
+  }
+
+  isSphereVisible(center, radius) {
+    return this.frustum.intersectsSphere({ center, radius });
+  }
+
+  createPool(key, factoryFn, resetFn, initialSize = 16) {
+    const pool = {
+      free: [],
+      active: new Set(),
+      factoryFn,
+      resetFn
+    };
+    for (let i = 0; i < initialSize; i++) {
+      pool.free.push(factoryFn());
+    }
+    this.pools.set(key, pool);
+    return pool;
+  }
+
+  acquire(key) {
+    const pool = this.pools.get(key);
+    if (!pool) return null;
+    const obj = pool.free.length > 0 ? pool.free.pop() : pool.factoryFn();
+    pool.active.add(obj);
+    return obj;
+  }
+
+  release(key, obj) {
+    const pool = this.pools.get(key);
+    if (!pool || !pool.active.has(obj)) return;
+    pool.active.delete(obj);
+    if (pool.resetFn) pool.resetFn(obj);
+    pool.free.push(obj);
+  }
+
+  track(resource) {
+    if (resource && typeof resource.dispose === 'function') {
+      this.trackedDisposables.add(resource);
+    }
+    return resource;
+  }
+
+  disposeAll() {
+    for (const res of this.trackedDisposables) {
+      res.dispose();
+    }
+    this.trackedDisposables.clear();
+    this.pools.clear();
+  }
+}
+
+// ===== js/renderer.js =====
+
+class GameRenderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.isMobile = isMobileDevice();
+
+    this.instance = new THREE.WebGLRenderer({
+      canvas: this.canvas,
+      antialias: !this.isMobile,
+      powerPreference: 'high-performance',
+      stencil: false,
+      depth: true
+    });
+
+    this.instance.setSize(window.innerWidth, window.innerHeight);
+    this.instance.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.5 : 2));
+    this.instance.outputColorSpace = THREE.SRGBColorSpace;
+    this.instance.toneMapping = THREE.ACESFilmicToneMapping;
+    this.instance.toneMappingExposure = 1.12;
+
+    this.instance.shadowMap.enabled = true;
+    this.instance.shadowMap.type = this.isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+
+    this.composer = null;
+    this.bloomPass = null;
+    this.usePostProcessing = true;
+    this.dofActive = false;
+
+    this._onResizeBound = this.onResize.bind(this);
+    window.addEventListener('resize', this._onResizeBound, { passive: true });
+  }
+
+  initPostProcessing(scene, camera) {
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+
+    const renderTarget = new THREE.WebGLRenderTarget(width, height, {
+      type: THREE.HalfFloatType,
+      samples: this.isMobile ? 0 : 2
+    });
+
+    this.composer = new EffectComposer(this.instance, renderTarget);
+    const renderPass = new RenderPass(scene, camera);
+    this.composer.addPass(renderPass);
+
+    this.bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(width, height),
+      0.32,
+      0.55,
+      0.86
+    );
+    this.composer.addPass(this.bloomPass);
+
+    const outputPass = new OutputPass();
+    this.composer.addPass(outputPass);
+  }
+
+  setPostProcessing(enabled) {
+    this.usePostProcessing = enabled;
+  }
+
+  setReplayEffect(active) {
+    this.dofActive = active;
+    if (this.bloomPass) {
+      this.bloomPass.strength = active ? 0.48 : 0.32;
+    }
+  }
+
+  render(scene, camera) {
+    if (this.usePostProcessing && this.composer) {
+      this.composer.render();
+    } else {
+      this.instance.render(scene, camera);
+    }
+  }
+
+  onResize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.instance.setSize(w, h);
+    if (this.composer) {
+      this.composer.setSize(w, h);
+    }
+    if (this.bloomPass) {
+      this.bloomPass.resolution.set(w, h);
+    }
+  }
+
+  dispose() {
+    window.removeEventListener('resize', this._onResizeBound);
+    if (this.composer) {
+      this.composer.dispose();
+    }
+    this.instance.dispose();
+  }
+}
+
+// ===== js/scene.js =====
+
+class GameScene {
+  constructor(renderer) {
+    this.renderer = renderer;
+    this.instance = new THREE.Scene();
+    this.venue = 'arena';
+    this.skyMesh = null;
+    this.envRT = null;
+    this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+    this.pmremGenerator.compileEquirectangularShader();
+
+    this._buildSkyDome();
+    this.setVenue('arena');
+  }
+
+  _buildSkyDome() {
+    const geo = new THREE.SphereGeometry(120, 24, 16);
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        topColor: { value: new THREE.Color('#0a1026') },
+        midColor: { value: new THREE.Color('#1d2b53') },
+        bottomColor: { value: new THREE.Color('#ff7b39') },
+        sunDir: { value: new THREE.Vector3(0.6, 0.25, -0.7).normalize() }
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 topColor;
+        uniform vec3 midColor;
+        uniform vec3 bottomColor;
+        uniform vec3 sunDir;
+        varying vec3 vWorldPos;
+        void main() {
+          vec3 dir = normalize(vWorldPos);
+          float h = clamp(dir.y, 0.0, 1.0);
+          vec3 col = mix(bottomColor, midColor, smoothstep(0.0, 0.28, h));
+          col = mix(col, topColor, smoothstep(0.25, 0.85, h));
+          float sunGlow = max(dot(dir, sunDir), 0.0);
+          col += vec3(1.0, 0.65, 0.3) * pow(sunGlow, 16.0) * 0.45;
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    });
+
+    this.skyMesh = new THREE.Mesh(geo, mat);
+    this.instance.add(this.skyMesh);
+  }
+
+  setVenue(venue) {
+    this.venue = venue;
+    const u = this.skyMesh.material.uniforms;
+
+    if (venue === 'street') {
+      u.topColor.value.set('#1b1448');
+      u.midColor.value.set('#7c2d6e');
+      u.bottomColor.value.set('#ff8c3b');
+      this.instance.fog = new THREE.FogExp2('#3d2247', 0.011);
+    } else {
+      u.topColor.value.set('#050811');
+      u.midColor.value.set('#0d1629');
+      u.bottomColor.value.set('#1c2a4a');
+      this.instance.fog = new THREE.FogExp2('#090f1d', 0.0085);
+    }
+
+    this._updateEnvironmentMap();
+  }
+
+  _updateEnvironmentMap() {
+    if (this.envRT) {
+      this.envRT.dispose();
+    }
+    const envScene = new THREE.Scene();
+    envScene.add(this.skyMesh.clone());
+
+    const stripGeo = new THREE.PlaneGeometry(18, 1.5);
+    const stripMat = new THREE.MeshBasicMaterial({
+      color: this.venue === 'arena' ? 0xfff4e0 : 0xffb36b,
+      side: THREE.DoubleSide
+    });
+    for (let i = -1; i <= 1; i++) {
+      const strip = new THREE.Mesh(stripGeo, stripMat);
+      strip.position.set(i * 8, 14, 0);
+      strip.rotation.x = Math.PI / 2;
+      envScene.add(strip);
+    }
+
+    this.envRT = this.pmremGenerator.fromScene(envScene, 0.04);
+    this.instance.environment = this.envRT.texture;
+    this.instance.environmentIntensity = this.venue === 'arena' ? 0.85 : 0.75;
+  }
+
+  dispose() {
+    if (this.envRT) this.envRT.dispose();
+    this.pmremGenerator.dispose();
+  }
+}
+
+// ===== js/lights.js =====
+
+class GameLights {
+  constructor(scene) {
+    this.scene = scene;
+    this.group = new THREE.Group();
+    this.scene.add(this.group);
+
+    this.hemiLight = new THREE.HemisphereLight(0xffe8cc, 0x24314d, 0.85);
+    this.group.add(this.hemiLight);
+
+    this.mainLight = new THREE.DirectionalLight(0xfff1dc, 1.85);
+    this.mainLight.position.set(8, 22, 12);
+    this.mainLight.castShadow = true;
+    this.mainLight.shadow.mapSize.set(1024, 1024);
+    this.mainLight.shadow.camera.near = 2;
+    this.mainLight.shadow.camera.far = 55;
+    const d = 17;
+    this.mainLight.shadow.camera.left = -d;
+    this.mainLight.shadow.camera.right = d;
+    this.mainLight.shadow.camera.top = d;
+    this.mainLight.shadow.camera.bottom = -d;
+    this.mainLight.shadow.bias = -0.0005;
+    this.group.add(this.mainLight);
+
+    this.rimLight = new THREE.DirectionalLight(0x60a5fa, 0.7);
+    this.rimLight.position.set(-14, 12, -14);
+    this.group.add(this.rimLight);
+
+    this.beams = [];
+    this._createStadiumFloodlights();
+  }
+
+  _createStadiumFloodlights() {
+    const beamGeo = new THREE.ConeGeometry(4.8, 18, 16, 1, true);
+    beamGeo.translate(0, -9, 0);
+
+    const beamMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        color: { value: new THREE.Color(0xfff0d4) },
+        intensity: { value: 0.08 }
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vNormalView;
+        void main() {
+          vUv = uv;
+          vNormalView = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 color;
+        uniform float intensity;
+        varying vec2 vUv;
+        varying vec3 vNormalView;
+        void main() {
+          float fadeY = smoothstep(0.0, 0.9, vUv.y);
+          float edge = pow(abs(vNormalView.z), 1.6);
+          float alpha = fadeY * edge * intensity;
+          gl_FragColor = vec4(color, alpha);
+        }
+      `
+    });
+
+    const positions = [
+      [-11, 16, -9],
+      [11, 16, -9],
+      [-11, 16, 9],
+      [11, 16, 9]
+    ];
+
+    positions.forEach(([x, y, z]) => {
+      const beam = new THREE.Mesh(beamGeo, beamMat);
+      beam.position.set(x, y, z);
+      beam.lookAt(x * 0.4, 0, 0);
+      beam.rotateX(Math.PI / 2);
+      this.group.add(beam);
+      this.beams.push(beam);
+    });
+  }
+
+  setVenue(venue) {
+    if (venue === 'street') {
+      this.hemiLight.color.setHex(0xffb870);
+      this.hemiLight.groundColor.setHex(0x2b1d38);
+      this.hemiLight.intensity = 0.95;
+
+      this.mainLight.color.setHex(0xff9e44);
+      this.mainLight.intensity = 2.1;
+      this.mainLight.position.set(16, 15, -14);
+
+      this.rimLight.color.setHex(0xc084fc);
+      this.rimLight.intensity = 0.85;
+
+      this.beams.forEach((b) => {
+        b.visible = false;
+      });
+    } else {
+      this.hemiLight.color.setHex(0xf8fafc);
+      this.hemiLight.groundColor.setHex(0x3b2618);
+      this.hemiLight.intensity = 0.85;
+
+      this.mainLight.color.setHex(0xfff5e4);
+      this.mainLight.intensity = 1.85;
+      this.mainLight.position.set(6, 22, 10);
+
+      this.rimLight.color.setHex(0x38bdf8);
+      this.rimLight.intensity = 0.65;
+
+      this.beams.forEach((b) => {
+        b.visible = true;
+      });
+    }
+  }
+}
+
+// ===== js/camera.js =====
+
+class GameCamera {
+  constructor() {
+    this.instance = new THREE.PerspectiveCamera(
+      46,
+      window.innerWidth / window.innerHeight,
+      0.2,
+      200
+    );
+
+    this.mode = 'broadcast';
+    this.currentPos = new THREE.Vector3(0, 9.5, 16.5);
+    this.currentLookAt = new THREE.Vector3(0, 1.2, 0);
+
+    this._desiredPos = new THREE.Vector3();
+    this._desiredLook = new THREE.Vector3();
+    this._shakeOffset = new THREE.Vector3();
+
+    this.shakeIntensity = 0;
+    this.shakeDecay = 4.5;
+    this.replayAngle = 0;
+
+    this._onResizeBound = this.onResize.bind(this);
+    window.addEventListener('resize', this._onResizeBound, { passive: true });
+  }
+
+  toggleMode() {
+    this.mode = this.mode === 'broadcast' ? '2k' : 'broadcast';
+    return this.mode;
+  }
+
+  setMode(mode) {
+    this.mode = mode;
+  }
+
+  triggerShake(intensity = 0.35) {
+    this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+  }
+
+  update(dt, ballPos, ballVel, offenseDir = 1, isReplay = false) {
+    if (isReplay || this.mode === 'replay') {
+      this._updateReplayCam(dt, ballPos);
+      return;
+    }
+
+    const speed = Math.hypot(ballVel.x, ballVel.z);
+    const speedFactor = clamp(speed / 10, 0, 1);
+
+    if (this.mode === '2k') {
+      const dir = offenseDir >= 0 ? 1 : -1;
+      const targetX = ballPos.x - dir * (11.5 - speedFactor * 1.5);
+      const targetY = 6.2 - speedFactor * 0.5;
+      const targetZ = ballPos.z * 0.65;
+
+      this._desiredPos.set(targetX, targetY, targetZ);
+      this._desiredLook.set(
+        ballPos.x + dir * 3.8,
+        1.4 + Math.max(0, ballPos.y - 1.5) * 0.35,
+        ballPos.z * 0.5
+      );
+      this.instance.fov = damp(this.instance.fov, 48 + speedFactor * 4, 5, dt);
+    } else {
+      const targetX = clamp(ballPos.x * 0.72, -8.5, 8.5);
+      const zoomZ = 15.8 - speedFactor * 1.8 - Math.abs(ballPos.x) * 0.14;
+      const targetY = 8.4 - speedFactor * 0.6;
+
+      this._desiredPos.set(targetX, targetY, zoomZ + ballPos.z * 0.25);
+      this._desiredLook.set(
+        ballPos.x * 0.85,
+        1.35 + Math.max(0, ballPos.y - 1.2) * 0.4,
+        ballPos.z * 0.55
+      );
+      this.instance.fov = damp(this.instance.fov, 44 + speedFactor * 3.5, 5, dt);
+    }
+
+    this._avoidObstacles(this._desiredPos);
+
+    this.currentPos.x = damp(this.currentPos.x, this._desiredPos.x, 5.5, dt);
+    this.currentPos.y = damp(this.currentPos.y, this._desiredPos.y, 5.5, dt);
+    this.currentPos.z = damp(this.currentPos.z, this._desiredPos.z, 5.5, dt);
+
+    this.currentLookAt.x = damp(this.currentLookAt.x, this._desiredLook.x, 7.5, dt);
+    this.currentLookAt.y = damp(this.currentLookAt.y, this._desiredLook.y, 7.5, dt);
+    this.currentLookAt.z = damp(this.currentLookAt.z, this._desiredLook.z, 7.5, dt);
+
+    if (this.shakeIntensity > 0.001) {
+      this._shakeOffset.set(
+        (Math.random() - 0.5) * this.shakeIntensity,
+        (Math.random() - 0.5) * this.shakeIntensity,
+        (Math.random() - 0.5) * this.shakeIntensity
+      );
+      this.shakeIntensity = Math.max(0, this.shakeIntensity - this.shakeDecay * dt);
+    } else {
+      this._shakeOffset.set(0, 0, 0);
+    }
+
+    this.instance.position.copy(this.currentPos).add(this._shakeOffset);
+    this.instance.lookAt(this.currentLookAt);
+    this.instance.updateProjectionMatrix();
+  }
+
+  _updateReplayCam(dt, focusPos) {
+    this.replayAngle += dt * 0.95;
+    const radius = 4.6;
+    this._desiredPos.set(
+      focusPos.x + Math.cos(this.replayAngle) * radius,
+      clamp(focusPos.y + 1.4, 1.5, 5.0),
+      focusPos.z + Math.sin(this.replayAngle) * radius
+    );
+    this._avoidObstacles(this._desiredPos);
+
+    this.currentPos.lerp(this._desiredPos, clamp(dt * 8, 0, 1));
+    this.currentLookAt.lerp(focusPos, clamp(dt * 10, 0, 1));
+
+    this.instance.fov = lerp(this.instance.fov, 38, clamp(dt * 5, 0, 1));
+    this.instance.position.copy(this.currentPos);
+    this.instance.lookAt(this.currentLookAt);
+    this.instance.updateProjectionMatrix();
+  }
+
+  _avoidObstacles(pos) {
+    pos.y = Math.max(1.1, pos.y);
+    const hoopX = COURT_CONSTANTS.HOOP_X;
+    if (Math.abs(Math.abs(pos.x) - hoopX) < 1.3 && Math.abs(pos.z) < 1.3 && pos.y < 4.2) {
+      pos.z += pos.z >= 0 ? 1.4 : -1.4;
+    }
+  }
+
+  onResize() {
+    this.instance.aspect = window.innerWidth / window.innerHeight;
+    this.instance.updateProjectionMatrix();
+  }
+
+  dispose() {
+    window.removeEventListener('resize', this._onResizeBound);
+  }
+}
+
+// ===== js/court.js =====
+
+class Court {
+  constructor(scene, optimizer) {
+    this.scene = scene;
+    this.optimizer = optimizer;
+    this.group = new THREE.Group();
+    this.scene.add(this.group);
+
+    this.venue = 'arena';
+    this.hoops = [];
+    this.crowdMesh = null;
+    this.crowdBaseMatrices = [];
+    this.crowdPhases = [];
+    this.crowdColor = new THREE.Color();
+
+    this.courtTexture = null;
+    this.courtRoughness = null;
+    this.courtMat = null;
+
+    this._buildCourtFloor();
+    this._buildHoops();
+    this._buildStadiumSurroundings();
+    this._buildCrowd();
+  }
+
+  _createCourtTextures(venue) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 2048;
+    canvas.height = 1024;
+    const ctx = canvas.getContext('2d');
+
+    const isStreet = venue === 'street';
+
+    if (isStreet) {
+      ctx.fillStyle = '#363d4d';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      for (let i = 0; i < 4500; i++) {
+        const x = Math.random() * canvas.width;
+        const y = Math.random() * canvas.height;
+        const v = 45 + Math.floor(Math.random() * 35);
+        ctx.fillStyle = `rgba(${v},${v},${v + 8},0.22)`;
+        ctx.fillRect(x, y, 3, 3);
+      }
+      ctx.fillStyle = 'rgba(234, 88, 12, 0.42)';
+    } else {
+      const plankCount = 48;
+      const plankW = canvas.width / plankCount;
+      for (let i = 0; i < plankCount; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#c88d55' : '#b87d46';
+        ctx.fillRect(i * plankW, 0, plankW + 1, canvas.height);
+        ctx.fillStyle = 'rgba(40, 20, 8, 0.14)';
+        ctx.fillRect(i * plankW, 0, 1.5, canvas.height);
+      }
+      ctx.fillStyle = 'rgba(29, 78, 216, 0.78)';
+    }
+
+    const padX = 120;
+    const padY = 90;
+    const w = canvas.width - padX * 2;
+    const h = canvas.height - padY * 2;
+
+    const keyW = (COURT_CONSTANTS.KEY_LENGTH / COURT_CONSTANTS.LENGTH) * w;
+    const keyH = (COURT_CONSTANTS.KEY_WIDTH / COURT_CONSTANTS.WIDTH) * h;
+    const keyY = padY + (h - keyH) * 0.5;
+    ctx.fillRect(padX, keyY, keyW, keyH);
+    ctx.fillRect(padX + w - keyW, keyY, keyW, keyH);
+
+    ctx.strokeStyle = isStreet ? '#f8fafc' : '#ffffff';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(padX, padY, w, h);
+
+    ctx.beginPath();
+    ctx.moveTo(padX + w * 0.5, padY);
+    ctx.lineTo(padX + w * 0.5, padY + h);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(padX + w * 0.5, padY + h * 0.5, h * 0.18, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const arcR = h * 0.44;
+    const leftHoopX = padX + (1.575 / COURT_CONSTANTS.LENGTH) * w;
+    const rightHoopX = padX + w - (1.575 / COURT_CONSTANTS.LENGTH) * w;
+
+    ctx.beginPath();
+    ctx.arc(leftHoopX, padY + h * 0.5, arcR, -Math.PI * 0.43, Math.PI * 0.43);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(rightHoopX, padY + h * 0.5, arcR, Math.PI * 0.57, Math.PI * 1.43);
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(padX + w * 0.5, padY + h * 0.5);
+    ctx.fillStyle = isStreet ? 'rgba(255,123,28,0.85)' : 'rgba(15,23,42,0.55)';
+    ctx.font = 'bold 58px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('HOOPS 3D', 0, 0);
+    ctx.restore();
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+
+    const rCanvas = document.createElement('canvas');
+    rCanvas.width = 512;
+    rCanvas.height = 256;
+    const rCtx = rCanvas.getContext('2d');
+    rCtx.fillStyle = isStreet ? '#d8d8d8' : '#4a4a4a';
+    rCtx.fillRect(0, 0, 512, 256);
+    const rTex = new THREE.CanvasTexture(rCanvas);
+
+    return { tex, rTex };
+  }
+
+  _buildCourtFloor() {
+    const { tex, rTex } = this._createCourtTextures(this.venue);
+    this.courtTexture = this.optimizer.track(tex);
+    this.courtRoughness = this.optimizer.track(rTex);
+
+    this.courtMat = this.optimizer.track(new THREE.MeshStandardMaterial({
+      map: this.courtTexture,
+      roughnessMap: this.courtRoughness,
+      roughness: 0.34,
+      metalness: 0.06
+    }));
+
+    const apronGeo = new THREE.PlaneGeometry(46, 30);
+    const apronMat = new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      roughness: 0.85,
+      metalness: 0.05
+    });
+    const apron = new THREE.Mesh(apronGeo, apronMat);
+    apron.rotation.x = -Math.PI / 2;
+    apron.position.y = -0.02;
+    apron.receiveShadow = true;
+    this.group.add(apron);
+
+    const floorGeo = new THREE.BoxGeometry(
+      COURT_CONSTANTS.LENGTH + 2.4,
+      0.12,
+      COURT_CONSTANTS.WIDTH + 2.4
+    );
+    const floor = new THREE.Mesh(floorGeo, this.courtMat);
+    floor.position.y = -0.06;
+    floor.receiveShadow = true;
+    this.group.add(floor);
+  }
+
+  _buildHoops() {
+    const sides = [-1, 1];
+    sides.forEach((side) => {
+      const hoopGroup = new THREE.Group();
+      const x = side * COURT_CONSTANTS.HOOP_X;
+      const y = COURT_CONSTANTS.HOOP_Y;
+
+      const poleMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        roughness: 0.4,
+        metalness: 0.7
+      });
+      const pole = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.3, 0.28), poleMat);
+      pole.position.set(side * 1.95, 2.15, 0);
+      pole.castShadow = true;
+      hoopGroup.add(pole);
+
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.22, 0.22), poleMat);
+      arm.position.set(side * 1.38, y - 0.15, 0);
+      hoopGroup.add(arm);
+
+      const boardMat = new THREE.MeshPhysicalMaterial({
+        color: 0xe2e8f0,
+        transparent: true,
+        opacity: 0.48,
+        roughness: 0.08,
+        metalness: 0.1,
+        transmission: 0.2
+      });
+      const board = new THREE.Mesh(
+        new THREE.BoxGeometry(0.06, COURT_CONSTANTS.BACKBOARD_HEIGHT, COURT_CONSTANTS.BACKBOARD_WIDTH),
+        boardMat
+      );
+      board.position.set(side * COURT_CONSTANTS.BACKBOARD_X, y + 0.35, 0);
+      board.castShadow = true;
+      hoopGroup.add(board);
+
+      const borderMat = new THREE.MeshBasicMaterial({ color: 0xff5500 });
+      const targetBox = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.45, 0.59), borderMat);
+      targetBox.position.set(side * (COURT_CONSTANTS.BACKBOARD_X - side * 0.01), y + 0.15, 0);
+      hoopGroup.add(targetBox);
+
+      const rimMat = new THREE.MeshStandardMaterial({
+        color: 0xff5a1f,
+        roughness: 0.3,
+        metalness: 0.65
+      });
+      const rim = new THREE.Mesh(
+        new THREE.TorusGeometry(COURT_CONSTANTS.HOOP_RADIUS, 0.016, 12, 28),
+        rimMat
+      );
+      rim.rotation.x = Math.PI / 2;
+      rim.position.set(x, y, 0);
+      rim.castShadow = true;
+      hoopGroup.add(rim);
+
+      const netSegments = 12;
+      const netRings = 5;
+      const netHeight = 0.46;
+      const netPoints = [];
+      const netRest = [];
+
+      for (let r = 0; r <= netRings; r++) {
+        const t = r / netRings;
+        const radius = COURT_CONSTANTS.HOOP_RADIUS * (1 - t * 0.36);
+        const py = y - t * netHeight;
+        for (let s = 0; s < netSegments; s++) {
+          const ang = (s / netSegments) * Math.PI * 2;
+          const p = new THREE.Vector3(x + Math.cos(ang) * radius, py, Math.sin(ang) * radius);
+          netPoints.push(p.clone());
+          netRest.push(p.clone());
+        }
+      }
+
+      const netGeo = new THREE.BufferGeometry();
+      const lineIndices = [];
+      for (let r = 0; r <= netRings; r++) {
+        for (let s = 0; s < netSegments; s++) {
+          const idx = r * netSegments + s;
+          const nextS = r * netSegments + ((s + 1) % netSegments);
+          lineIndices.push(idx, nextS);
+          if (r < netRings) {
+            const below = (r + 1) * netSegments + s;
+            lineIndices.push(idx, below);
+          }
+        }
+      }
+      netGeo.setIndex(lineIndices);
+      netGeo.setAttribute('position', new THREE.Float32BufferAttribute(netPoints.length * 3, 3));
+      const netMat = new THREE.LineBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.85 });
+      const netMesh = new THREE.LineSegments(netGeo, netMat);
+      hoopGroup.add(netMesh);
+
+      this.group.add(hoopGroup);
+
+      this.hoops.push({
+        side,
+        pos: new THREE.Vector3(x, y, 0),
+        rim,
+        rimSpringY: 0,
+        rimSpringVel: 0,
+        netPoints,
+        netRest,
+        netVel: netPoints.map(() => new THREE.Vector3()),
+        netGeo,
+        netSegments,
+        netRings
+      });
+    });
+  }
+
+  _buildStadiumSurroundings() {
+    const tierMat = new THREE.MeshStandardMaterial({
+      color: 0x111827,
+      roughness: 0.8,
+      metalness: 0.2
+    });
+
+    for (let i = 0; i < 3; i++) {
+      const stand = new THREE.Mesh(new THREE.BoxGeometry(36, 1.4, 3.2), tierMat);
+      stand.position.set(0, 0.7 + i * 1.25, 13.5 + i * 2.1);
+      this.group.add(stand);
+
+      const standBack = stand.clone();
+      standBack.position.z = -(13.5 + i * 2.1);
+      this.group.add(standBack);
+    }
+
+    const ledMat = new THREE.MeshBasicMaterial({ color: 0xff7b1c });
+    const ledLeft = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.75, 14), ledMat);
+    ledLeft.position.set(-15.5, 0.4, 0);
+    this.group.add(ledLeft);
+
+    const ledRight = ledLeft.clone();
+    ledRight.position.x = 15.5;
+    this.group.add(ledRight);
+  }
+
+  _buildCrowd() {
+    const bodyGeo = new THREE.BoxGeometry(0.52, 0.92, 0.42);
+    const bodyMat = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.05 });
+
+    const count = 240;
+    this.crowdMesh = new THREE.InstancedMesh(bodyGeo, bodyMat, count);
+    const dummy = new THREE.Object3D();
+    const palette = [0x2b7fff, 0xff3b4e, 0xf8fafc, 0xf59e0b, 0x64748b, 0x10b981];
+
+    let idx = 0;
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 40; col++) {
+        if (idx >= count) break;
+        const x = -16.5 + col * 0.85;
+        const zBase = 13.2 + row * 2.1;
+        const yBase = 1.85 + row * 1.25;
+
+        dummy.position.set(x, yBase, zBase);
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        this.crowdMesh.setMatrixAt(idx, dummy.matrix);
+        this.crowdBaseMatrices.push(dummy.matrix.clone());
+        this.crowdPhases.push(Math.random() * Math.PI * 2);
+        this.crowdColor.setHex(palette[idx % palette.length]);
+        this.crowdMesh.setColorAt(idx, this.crowdColor);
+        idx++;
+
+        if (idx >= count) break;
+        dummy.position.set(x, yBase, -zBase);
+        dummy.updateMatrix();
+        this.crowdMesh.setMatrixAt(idx, dummy.matrix);
+        this.crowdBaseMatrices.push(dummy.matrix.clone());
+        this.crowdPhases.push(Math.random() * Math.PI * 2);
+        this.crowdColor.setHex(palette[(idx + 2) % palette.length]);
+        this.crowdMesh.setColorAt(idx, this.crowdColor);
+        idx++;
+      }
+    }
+    this.crowdMesh.instanceMatrix.needsUpdate = true;
+    if (this.crowdMesh.instanceColor) this.crowdMesh.instanceColor.needsUpdate = true;
+    this.group.add(this.crowdMesh);
+  }
+
+  setVenue(venue) {
+    this.venue = venue;
+    const { tex, rTex } = this._createCourtTextures(venue);
+    if (this.courtTexture) this.courtTexture.dispose();
+    if (this.courtRoughness) this.courtRoughness.dispose();
+    this.courtTexture = this.optimizer.track(tex);
+    this.courtRoughness = this.optimizer.track(rTex);
+    this.courtMat.map = this.courtTexture;
+    this.courtMat.roughnessMap = this.courtRoughness;
+    this.courtMat.roughness = venue === 'street' ? 0.72 : 0.32;
+    this.courtMat.needsUpdate = true;
+  }
+
+  triggerRimDunk(side, force = 0.14) {
+    const hoop = this.hoops.find((h) => h.side === side);
+    if (!hoop) return;
+    hoop.rimSpringVel = -force * 28;
+    for (let i = hoop.netSegments; i < hoop.netPoints.length; i++) {
+      hoop.netVel[i].y -= force * 6.5;
+      hoop.netVel[i].x += side * force * 2.2;
+    }
+  }
+
+  exciteNet(side, ballVel) {
+    const hoop = this.hoops.find((h) => h.side === side);
+    if (!hoop) return;
+    for (let i = hoop.netSegments; i < hoop.netPoints.length; i++) {
+      hoop.netVel[i].x += ballVel.x * 0.25;
+      hoop.netVel[i].y += ballVel.y * 0.35;
+      hoop.netVel[i].z += ballVel.z * 0.25;
+    }
+  }
+
+  update(dt, elapsed, excitement = 0.2) {
+    for (const hoop of this.hoops) {
+      const k = 220;
+      const damp = 12;
+      const accel = -k * hoop.rimSpringY - damp * hoop.rimSpringVel;
+      hoop.rimSpringVel += accel * dt;
+      hoop.rimSpringY += hoop.rimSpringVel * dt;
+      hoop.rim.position.y = COURT_CONSTANTS.HOOP_Y + hoop.rimSpringY;
+
+      const posAttr = hoop.netGeo.getAttribute('position');
+      for (let i = 0; i < hoop.netPoints.length; i++) {
+        const p = hoop.netPoints[i];
+        const rest = hoop.netRest[i];
+        const vel = hoop.netVel[i];
+
+        if (i >= hoop.netSegments) {
+          const fx = (rest.x - p.x) * 48 - vel.x * 7.5;
+          const fy = (rest.y - p.y) * 48 - vel.y * 7.5;
+          const fz = (rest.z - p.z) * 48 - vel.z * 7.5;
+          vel.x += fx * dt;
+          vel.y += fy * dt;
+          vel.z += fz * dt;
+          p.x += vel.x * dt;
+          p.y += vel.y * dt;
+          p.z += vel.z * dt;
+        } else {
+          p.y = COURT_CONSTANTS.HOOP_Y + hoop.rimSpringY;
+        }
+        posAttr.setXYZ(i, p.x, p.y, p.z);
+      }
+      posAttr.needsUpdate = true;
+    }
+
+    if (this.crowdMesh) {
+      const dummy = new THREE.Object3D();
+      const basePos = new THREE.Vector3();
+      const baseQuat = new THREE.Quaternion();
+      const baseScale = new THREE.Vector3();
+      const amp = 0.14 + excitement * 0.45;
+      const speed = 4.5 + excitement * 6.0;
+
+      for (let i = 0; i < this.crowdBaseMatrices.length; i++) {
+        this.crowdBaseMatrices[i].decompose(basePos, baseQuat, baseScale);
+        const bounce = Math.abs(Math.sin(elapsed * speed + this.crowdPhases[i])) * amp;
+        dummy.position.set(basePos.x, basePos.y + bounce, basePos.z);
+        dummy.quaternion.copy(baseQuat);
+        dummy.scale.copy(baseScale);
+        dummy.updateMatrix();
+        this.crowdMesh.setMatrixAt(i, dummy.matrix);
+      }
+      this.crowdMesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+}
+
+// ===== js/ball.js =====
+
+class Basketball {
+  constructor(scene, optimizer) {
+    this.scene = scene;
+    this.optimizer = optimizer;
+
+    this.position = new THREE.Vector3(0, 1.2, 0);
+    this.velocity = new THREE.Vector3(0, 0, 0);
+    this.spin = new THREE.Vector3(0, 0, 0);
+    this.radius = COURT_CONSTANTS.BALL_RADIUS;
+
+    this.owner = null;
+    this.lastShooter = null;
+    this.shotOrigin = new THREE.Vector3();
+    this.shotIsThree = false;
+    this.shotInFlight = false;
+    this.scoredThisShot = false;
+    this.enteredRimTop = false;
+    this.touchedRim = false;
+    this.touchedBackboard = false;
+    this.deadBall = false;
+
+    this.group = new THREE.Group();
+    this.scene.add(this.group);
+
+    this._buildMesh();
+    this._buildTrail();
+  }
+
+  _buildMesh() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#d95d16';
+    ctx.fillRect(0, 0, 512, 256);
+
+    ctx.fillStyle = 'rgba(60, 18, 2, 0.25)';
+    for (let i = 0; i < 2400; i++) {
+      ctx.fillRect(Math.random() * 512, Math.random() * 256, 2, 2);
+    }
+
+    ctx.strokeStyle = '#1b120c';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(0, 128);
+    ctx.lineTo(512, 128);
+    ctx.moveTo(256, 0);
+    ctx.lineTo(256, 256);
+    ctx.moveTo(128, 0);
+    ctx.lineTo(128, 256);
+    ctx.moveTo(384, 0);
+    ctx.lineTo(384, 256);
+    ctx.stroke();
+
+    const tex = this.optimizer.track(new THREE.CanvasTexture(canvas));
+    tex.colorSpace = THREE.SRGBColorSpace;
+
+    const geo = new THREE.SphereGeometry(this.radius, 24, 18);
+    const mat = this.optimizer.track(new THREE.MeshStandardMaterial({
+      map: tex,
+      roughness: 0.58,
+      metalness: 0.05
+    }));
+
+    this.mesh = new THREE.Mesh(geo, mat);
+    this.mesh.castShadow = true;
+    this.group.add(this.mesh);
+
+    const shadowGeo = new THREE.CircleGeometry(this.radius * 1.15, 16);
+    const shadowMat = new THREE.MeshBasicMaterial({
+      color: 0x000000,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false
+    });
+    this.groundShadow = new THREE.Mesh(shadowGeo, shadowMat);
+    this.groundShadow.rotation.x = -Math.PI / 2;
+    this.scene.add(this.groundShadow);
+  }
+
+  _buildTrail() {
+    this.trailCount = 12;
+    this.trailHistory = Array.from({ length: this.trailCount }, () => new THREE.Vector3());
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(this.trailCount * 3, 3));
+    const mat = new THREE.LineBasicMaterial({
+      color: 0xff9d42,
+      transparent: true,
+      opacity: 0.55
+    });
+    this.trailLine = new THREE.Line(geo, mat);
+    this.scene.add(this.trailLine);
+  }
+
+  attachToPlayer(player) {
+    this.owner = player;
+    this.shotInFlight = false;
+    this.velocity.set(0, 0, 0);
+    this.spin.set(0, 0, 0);
+  }
+
+  releaseFromOwner() {
+    this.owner = null;
+  }
+
+  resetShotTracking() {
+    this.scoredThisShot = false;
+    this.enteredRimTop = false;
+    this.touchedRim = false;
+    this.touchedBackboard = false;
+  }
+
+  syncVisual(dt) {
+    this.group.position.copy(this.position);
+
+    const speed = this.spin.length();
+    if (speed > 0.01) {
+      const axis = this.spin.clone().normalize();
+      this.mesh.rotateOnWorldAxis(axis, speed * dt);
+    }
+
+    const heightAboveFloor = Math.max(0, this.position.y - this.radius);
+    this.groundShadow.position.set(this.position.x, 0.015, this.position.z);
+    const scale = Math.max(0.35, 1 - heightAboveFloor * 0.14);
+    this.groundShadow.scale.setScalar(scale);
+    this.groundShadow.material.opacity = Math.max(0.08, 0.48 * scale);
+
+    const velMag = this.velocity.length();
+    this.trailLine.visible = !this.owner && velMag > 7.5;
+    if (this.trailLine.visible) {
+      for (let i = this.trailCount - 1; i > 0; i--) {
+        this.trailHistory[i].copy(this.trailHistory[i - 1]);
+      }
+      this.trailHistory[0].copy(this.position);
+      const attr = this.trailLine.geometry.getAttribute('position');
+      for (let i = 0; i < this.trailCount; i++) {
+        const p = this.trailHistory[i];
+        attr.setXYZ(i, p.x, p.y, p.z);
+      }
+      attr.needsUpdate = true;
+    }
+  }
+}
+
+// ===== js/physics.js =====
+
+class PhysicsEngine {
+  constructor(eventBus, court) {
+    this.eventBus = eventBus;
+    this.court = court;
+  }
+
+  step(ball, dt) {
+    if (ball.owner) {
+      ball.syncVisual(dt);
+      return;
+    }
+
+    const subSteps = 3;
+    const subDt = dt / subSteps;
+
+    for (let s = 0; s < subSteps; s++) {
+      this._integrateSubStep(ball, subDt);
+    }
+
+    ball.syncVisual(dt);
+  }
+
+  _integrateSubStep(ball, dt) {
+    const prevY = ball.position.y;
+
+    ball.velocity.y += COURT_CONSTANTS.GRAVITY * dt;
+    ball.velocity.multiplyScalar(1 - 0.06 * dt);
+
+    ball.position.addScaledVector(ball.velocity, dt);
+
+    if (ball.position.y <= ball.radius) {
+      ball.position.y = ball.radius;
+      if (ball.velocity.y < -1.2) {
+        ball.velocity.y = -ball.velocity.y * 0.76;
+        ball.velocity.x *= 0.88;
+        ball.velocity.z *= 0.88;
+        ball.spin.set(-ball.velocity.z * 2.2, ball.spin.y * 0.8, ball.velocity.x * 2.2);
+        this.eventBus.emit('ball:bounce', { intensity: clamp(Math.abs(ball.velocity.y) / 9, 0.1, 1) });
+        if (ball.shotInFlight && !ball.scoredThisShot) {
+          ball.shotInFlight = false;
+        }
+      } else {
+        ball.velocity.y = 0;
+        ball.velocity.multiplyScalar(0.84);
+      }
+    }
+
+    for (const hoop of this.court.hoops) {
+      this._collideBackboard(ball, hoop);
+      this._collideRim(ball, hoop);
+      this._checkScore(ball, hoop, prevY);
+    }
+
+    const outX = Math.abs(ball.position.x) > COURT_CONSTANTS.HALF_LENGTH + 0.8;
+    const outZ = Math.abs(ball.position.z) > COURT_CONSTANTS.HALF_WIDTH + 0.65;
+    if ((outX || outZ) && !ball.deadBall && !ball.scoredThisShot) {
+      ball.deadBall = true;
+      this.eventBus.emit('ball:out_of_bounds', {
+        x: ball.position.x,
+        z: ball.position.z,
+        lastShooter: ball.lastShooter
+      });
+    }
+  }
+
+  _collideBackboard(ball, hoop) {
+    const bx = hoop.side * COURT_CONSTANTS.BACKBOARD_X;
+    const by = COURT_CONSTANTS.HOOP_Y + 0.35;
+    const halfH = COURT_CONSTANTS.BACKBOARD_HEIGHT * 0.5;
+    const halfW = COURT_CONSTANTS.BACKBOARD_WIDTH * 0.5;
+
+    const dx = ball.position.x - bx;
+    const dy = ball.position.y - by;
+    const dz = ball.position.z;
+
+    if (Math.abs(dx) < ball.radius + 0.08 && Math.abs(dy) < halfH + ball.radius && Math.abs(dz) < halfW + ball.radius) {
+      ball.position.x = bx + Math.sign(dx || -hoop.side) * (ball.radius + 0.08);
+      ball.velocity.x = -ball.velocity.x * 0.72;
+      ball.velocity.y *= 0.88;
+      ball.touchedBackboard = true;
+      this.eventBus.emit('ball:rim_hit', { intensity: 0.45, side: hoop.side });
+    }
+  }
+
+  _collideRim(ball, hoop) {
+    const hx = hoop.pos.x;
+    const hy = hoop.pos.y;
+    const hz = hoop.pos.z;
+    const rimR = COURT_CONSTANTS.HOOP_RADIUS;
+    const tubeR = 0.022;
+
+    const dx = ball.position.x - hx;
+    const dz = ball.position.z - hz;
+    const horizDist = Math.hypot(dx, dz) || 0.0001;
+
+    const closestX = hx + (dx / horizDist) * rimR;
+    const closestZ = hz + (dz / horizDist) * rimR;
+
+    const vx = ball.position.x - closestX;
+    const vy = ball.position.y - hy;
+    const vz = ball.position.z - closestZ;
+    const dist = Math.hypot(vx, vy, vz);
+    const minDist = ball.radius + tubeR;
+
+    if (dist < minDist && dist > 0.0001) {
+      const nx = vx / dist;
+      const ny = vy / dist;
+      const nz = vz / dist;
+
+      const overlap = minDist - dist;
+      ball.position.x += nx * overlap;
+      ball.position.y += ny * overlap;
+      ball.position.z += nz * overlap;
+
+      const vn = ball.velocity.x * nx + ball.velocity.y * ny + ball.velocity.z * nz;
+      if (vn < 0) {
+        const restitution = 0.66;
+        ball.velocity.x -= (1 + restitution) * vn * nx;
+        ball.velocity.y -= (1 + restitution) * vn * ny;
+        ball.velocity.z -= (1 + restitution) * vn * nz;
+        ball.touchedRim = true;
+        this.court.triggerRimDunk(hoop.side, clamp(Math.abs(vn) * 0.03, 0.03, 0.16));
+        this.eventBus.emit('ball:rim_hit', { intensity: clamp(Math.abs(vn) / 8, 0.2, 1), side: hoop.side });
+      }
+    }
+  }
+
+  _checkScore(ball, hoop, prevY) {
+    const dx = ball.position.x - hoop.pos.x;
+    const dz = ball.position.z - hoop.pos.z;
+    const dist = Math.hypot(dx, dz);
+
+    if (ball.position.y > hoop.pos.y + 0.04 && dist < COURT_CONSTANTS.HOOP_RADIUS * 1.12) {
+      ball.enteredRimTop = true;
+    }
+
+    if (
+      ball.enteredRimTop &&
+      !ball.scoredThisShot &&
+      prevY >= hoop.pos.y &&
+      ball.position.y < hoop.pos.y &&
+      ball.velocity.y < 0 &&
+      dist < COURT_CONSTANTS.HOOP_RADIUS * 1.05
+    ) {
+      ball.scoredThisShot = true;
+      ball.shotInFlight = false;
+      const isSwish = !ball.touchedRim && !ball.touchedBackboard;
+      this.court.exciteNet(hoop.side, ball.velocity);
+      ball.velocity.x *= 0.22;
+      ball.velocity.z *= 0.22;
+      ball.velocity.y *= 0.55;
+
+      this.eventBus.emit('ball:scored', {
+        hoopSide: hoop.side,
+        shooter: ball.lastShooter,
+        isThree: ball.shotIsThree,
+        isSwish,
+        position: ball.position.clone()
+      });
+    }
+  }
+}
+
+// ===== js/animation.js =====
+
+const ANIM_STATES = Object.freeze([
+  'Idle', 'Jog', 'Sprint', 'Dribble', 'Crossover', 'EuroStep',
+  'StepBack', 'JumpShot', 'FadeAway', 'Dunk', 'Layup', 'Pass',
+  'Catch', 'Defense', 'Block', 'Celebrate'
+]);
+
+class AnimationController {
+  constructor(rig) {
+    this.rig = rig;
+    this.state = 'Idle';
+    this.stateTime = 0;
+    this.stridePhase = 0;
+    this.dribblePhase = 0;
+    this.shotReleaseTimer = 0;
+    this.celebrateTimer = 0;
+  }
+
+  setState(nextState) {
+    if (this.state !== nextState) {
+      this.state = nextState;
+      this.stateTime = 0;
+    }
+  }
+
+  triggerShot(isFade = false) {
+    this.setState(isFade ? 'FadeAway' : 'JumpShot');
+    this.shotReleaseTimer = 0.55;
+  }
+
+  triggerDunk() {
+    this.setState('Dunk');
+    this.shotReleaseTimer = 0.65;
+  }
+
+  triggerCelebrate(duration = 2.6) {
+    this.setState('Celebrate');
+    this.celebrateTimer = duration;
+  }
+
+  update(dt, ctx) {
+    const {
+      speed,
+      maxSpeed,
+      hasBall,
+      isDribbling,
+      isAirborne,
+      isDefending,
+      isEuroStep,
+      isStepBack,
+      isCrossover,
+      ballWorldPos,
+      hoopWorldPos
+    } = ctx;
+
+    this.stateTime += dt;
+    if (this.shotReleaseTimer > 0) this.shotReleaseTimer -= dt;
+    if (this.celebrateTimer > 0) this.celebrateTimer -= dt;
+
+    let targetState = 'Idle';
+    if (this.celebrateTimer > 0) {
+      targetState = 'Celebrate';
+    } else if (this.shotReleaseTimer > 0) {
+      targetState = this.state === 'Dunk' ? 'Dunk' : this.state === 'FadeAway' ? 'FadeAway' : 'JumpShot';
+    } else if (isEuroStep) {
+      targetState = 'EuroStep';
+    } else if (isStepBack) {
+      targetState = 'StepBack';
+    } else if (isCrossover) {
+      targetState = 'Crossover';
+    } else if (isAirborne && hasBall) {
+      targetState = 'Layup';
+    } else if (isDefending && speed < maxSpeed * 0.65) {
+      targetState = 'Defense';
+    } else if (speed > maxSpeed * 0.78) {
+      targetState = 'Sprint';
+    } else if (speed > 0.35) {
+      targetState = hasBall && isDribbling ? 'Dribble' : 'Jog';
+    } else if (hasBall && isDribbling) {
+      targetState = 'Dribble';
+    }
+    this.setState(targetState);
+
+    const speedRatio = Math.min(1, speed / Math.max(0.1, maxSpeed));
+    this.stridePhase += dt * (4.2 + speedRatio * 9.5);
+    this.dribblePhase += dt * 11.5;
+
+    const r = this.rig;
+    const swing = Math.sin(this.stridePhase) * (0.25 + speedRatio * 0.85);
+    const kneeBend = Math.max(0, Math.cos(this.stridePhase)) * (0.35 + speedRatio * 0.75);
+
+    let torsoPitch = speedRatio * 0.16;
+    let torsoYaw = 0;
+    let hipY = r.hipBaseY;
+
+    let lHipX = -swing * 0.7;
+    let rHipX = swing * 0.7;
+    let lKneeX = 0.15 + kneeBend;
+    let rKneeX = 0.15 + Math.max(0, -Math.sin(this.stridePhase)) * 0.65;
+
+    let lShoulderX = swing * 0.65;
+    let rShoulderX = -swing * 0.65;
+    let lShoulderZ = 0.14;
+    let rShoulderZ = -0.14;
+    let lElbowX = -0.55;
+    let rElbowX = -0.55;
+
+    switch (this.state) {
+      case 'Idle':
+        hipY = r.hipBaseY + Math.sin(this.stateTime * 2.4) * 0.025;
+        lHipX = -0.08;
+        rHipX = 0.08;
+        lKneeX = 0.18;
+        rKneeX = 0.18;
+        lShoulderX = -0.25;
+        rShoulderX = -0.25;
+        break;
+
+      case 'Defense':
+        hipY = r.hipBaseY - 0.16;
+        torsoPitch = 0.24;
+        lHipX = -0.35;
+        rHipX = -0.25;
+        lKneeX = 0.62;
+        rKneeX = 0.58;
+        lShoulderX = -0.85;
+        rShoulderX = -0.85;
+        lShoulderZ = 0.52;
+        rShoulderZ = -0.52;
+        break;
+
+      case 'Dribble':
+        hipY = r.hipBaseY - 0.1;
+        lHipX = -swing * 0.55;
+        rHipX = swing * 0.55;
+        const bounce = Math.sin(this.dribblePhase);
+        rShoulderX = -0.45 + bounce * 0.55;
+        rElbowX = -0.85 + bounce * 0.45;
+        lShoulderX = -0.55;
+        lElbowX = -0.95;
+        break;
+
+      case 'Crossover':
+        torsoYaw = Math.sin(this.stateTime * 14) * 0.45;
+        hipY = r.hipBaseY - 0.18;
+        rShoulderX = -0.7;
+        lShoulderX = -0.7;
+        break;
+
+      case 'EuroStep':
+        torsoYaw = Math.sin(this.stateTime * 9) * 0.58;
+        hipY = r.hipBaseY - 0.2;
+        lHipX = -0.85;
+        rHipX = 0.65;
+        break;
+
+      case 'StepBack':
+        torsoPitch = -0.22;
+        hipY = r.hipBaseY - 0.18;
+        lHipX = 0.65;
+        rHipX = -0.45;
+        break;
+
+      case 'JumpShot':
+      case 'FadeAway': {
+        const t = Math.min(1, (0.55 - Math.max(0, this.shotReleaseTimer)) / 0.55);
+        hipY = r.hipBaseY + Math.sin(t * Math.PI) * 0.65;
+        torsoPitch = this.state === 'FadeAway' ? -0.32 : -0.05;
+        rShoulderX = -2.45 * t - 0.4;
+        rElbowX = -0.35;
+        lShoulderX = -1.65 * t - 0.3;
+        break;
+      }
+
+      case 'Dunk': {
+        const t = Math.min(1, (0.65 - Math.max(0, this.shotReleaseTimer)) / 0.65);
+        hipY = r.hipBaseY + Math.sin(t * Math.PI) * 0.85;
+        torsoPitch = 0.22;
+        rShoulderX = -2.65;
+        lShoulderX = -2.55;
+        rShoulderZ = -0.18;
+        lShoulderZ = 0.18;
+        break;
+      }
+
+      case 'Celebrate':
+        hipY = r.hipBaseY + Math.abs(Math.sin(this.stateTime * 6)) * 0.22;
+        rShoulderX = -2.75;
+        lShoulderX = -2.75;
+        rShoulderZ = -0.42;
+        lShoulderZ = 0.42;
+        break;
+    }
+
+    const lam = 14;
+    r.hips.position.y = damp(r.hips.position.y, hipY, lam, dt);
+    r.torso.rotation.x = damp(r.torso.rotation.x, torsoPitch, lam, dt);
+    r.torso.rotation.y = dampAngle(r.torso.rotation.y, torsoYaw, lam, dt);
+
+    r.leftHip.rotation.x = dampAngle(r.leftHip.rotation.x, lHipX, lam, dt);
+    r.rightHip.rotation.x = dampAngle(r.rightHip.rotation.x, rHipX, lam, dt);
+    r.leftKnee.rotation.x = dampAngle(r.leftKnee.rotation.x, lKneeX, lam, dt);
+    r.rightKnee.rotation.x = dampAngle(r.rightKnee.rotation.x, rKneeX, lam, dt);
+
+    r.leftShoulder.rotation.x = dampAngle(r.leftShoulder.rotation.x, lShoulderX, lam, dt);
+    r.rightShoulder.rotation.x = dampAngle(r.rightShoulder.rotation.x, rShoulderX, lam, dt);
+    r.leftShoulder.rotation.z = dampAngle(r.leftShoulder.rotation.z, lShoulderZ, lam, dt);
+    r.rightShoulder.rotation.z = dampAngle(r.rightShoulder.rotation.z, rShoulderZ, lam, dt);
+    r.leftElbow.rotation.x = dampAngle(r.leftElbow.rotation.x, lElbowX, lam, dt);
+    r.rightElbow.rotation.x = dampAngle(r.rightElbow.rotation.x, rElbowX, lam, dt);
+
+    const footFloorClamp = 0.04;
+    if (r.leftFoot) r.leftFoot.position.y = Math.max(footFloorClamp, r.leftFoot.position.y);
+    if (r.rightFoot) r.rightFoot.position.y = Math.max(footFloorClamp, r.rightFoot.position.y);
+
+    const focus = hasBall && hoopWorldPos ? hoopWorldPos : ballWorldPos;
+    if (focus && r.head) {
+      const dx = focus.x - r.root.position.x;
+      const dz = focus.z - r.root.position.z;
+      const worldYaw = Math.atan2(dx, dz);
+      const localYaw = worldYaw - r.root.rotation.y;
+      r.head.rotation.y = dampAngle(r.head.rotation.y, Math.max(-0.75, Math.min(0.75, localYaw)), 9, dt);
+    }
+  }
+}
+
+// ===== js/player.js =====
+
+class Player {
+  constructor(scene, optimizer, eventBus, config) {
+    this.scene = scene;
+    this.optimizer = optimizer;
+    this.eventBus = eventBus;
+
+    this.id = config.id;
+    this.name = config.name;
+    this.number = config.number;
+    this.team = config.team;
+    this.role = config.role;
+    this.archetype = config.archetype;
+
+    this.heightScale = config.heightScale ?? 1.0;
+    this.buildScale = config.buildScale ?? 1.0;
+    this.stats = Object.freeze({
+      speed: config.speed ?? 6.8,
+      threePt: config.threePt ?? 0.72,
+      midRange: config.midRange ?? 0.8,
+      dunk: config.dunk ?? 0.7,
+      defense: config.defense ?? 0.65,
+      pass: config.pass ?? 0.78
+    });
+
+    this.position = new THREE.Vector3(config.x || 0, 0, config.z || 0);
+    this.velocity = new THREE.Vector3(0, 0, 0);
+    this.facing = config.team === 'home' ? 0 : Math.PI;
+    this.targetFacing = this.facing;
+
+    this.isAirborne = false;
+    this.isDribbling = true;
+    this.dribbleCount = 0;
+    this.skillCooldown = 0;
+    this.euroStepTimer = 0;
+    this.stepBackTimer = 0;
+    this.crossoverTimer = 0;
+    this.stamina = 100;
+    this.energy = 0;
+    this.shotMeter = 0;
+    this.isChargingShot = false;
+    this.stealCooldown = 0;
+
+    this.homePos = new THREE.Vector3(config.x || 0, 0, config.z || 0);
+    this.aiTarget = new THREE.Vector3(config.x || 0, 0, config.z || 0);
+
+    this.rig = this._buildCharacterRig(config.jerseyColor, config.skinColor, config.shoeColor);
+    this.scene.add(this.rig.root);
+
+    this.anim = new AnimationController(this.rig);
+    this.markerRing = this._buildMarkerRing();
+    this.rig.root.add(this.markerRing);
+  }
+
+  _createJerseyTexture(jerseyColor, number) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = jerseyColor;
+    ctx.fillRect(0, 0, 256, 256);
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(8, 8, 240, 240);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 124px Chakra Petch, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(number), 128, 138);
+
+    const tex = this.optimizer.track(new THREE.CanvasTexture(canvas));
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  _buildCharacterRig(jerseyColor, skinColor, shoeColor) {
+    const root = new THREE.Group();
+    const h = this.heightScale;
+    const b = this.buildScale;
+
+    const skinMat = this.optimizer.track(new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.65 }));
+    const jerseyTex = this._createJerseyTexture(jerseyColor, this.number);
+    const jerseyMat = this.optimizer.track(new THREE.MeshStandardMaterial({ map: jerseyTex, roughness: 0.72 }));
+    const shortMat = this.optimizer.track(new THREE.MeshStandardMaterial({ color: jerseyColor, roughness: 0.75 }));
+    const shoeMat = this.optimizer.track(new THREE.MeshStandardMaterial({ color: shoeColor, roughness: 0.45 }));
+
+    const hipBaseY = 0.94 * h;
+    const hips = new THREE.Group();
+    hips.position.y = hipBaseY;
+    root.add(hips);
+
+    const shorts = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * b, 0.2 * b, 0.28 * h, 10), shortMat);
+    shorts.castShadow = true;
+    hips.add(shorts);
+
+    const torso = new THREE.Group();
+    torso.position.y = 0.14 * h;
+    hips.add(torso);
+
+    const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.25 * b, 0.21 * b, 0.54 * h, 12), jerseyMat);
+    chest.position.y = 0.27 * h;
+    chest.castShadow = true;
+    torso.add(chest);
+
+    const head = new THREE.Group();
+    head.position.y = 0.62 * h;
+    torso.add(head);
+
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.145, 14, 12), skinMat);
+    skull.position.y = 0.11;
+    skull.castShadow = true;
+    head.add(skull);
+
+    const leftShoulder = new THREE.Group();
+    leftShoulder.position.set(0.29 * b, 0.48 * h, 0);
+    torso.add(leftShoulder);
+    const lUpperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.055 * b, 0.25 * h, 4, 8), skinMat);
+    lUpperArm.position.y = -0.15 * h;
+    lUpperArm.castShadow = true;
+    leftShoulder.add(lUpperArm);
+    const leftElbow = new THREE.Group();
+    leftElbow.position.y = -0.3 * h;
+    leftShoulder.add(leftElbow);
+    const lForearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.048 * b, 0.24 * h, 4, 8), skinMat);
+    lForearm.position.y = -0.14 * h;
+    leftElbow.add(lForearm);
+
+    const rightShoulder = new THREE.Group();
+    rightShoulder.position.set(-0.29 * b, 0.48 * h, 0);
+    torso.add(rightShoulder);
+    const rUpperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.055 * b, 0.25 * h, 4, 8), skinMat);
+    rUpperArm.position.y = -0.15 * h;
+    rUpperArm.castShadow = true;
+    rightShoulder.add(rUpperArm);
+    const rightElbow = new THREE.Group();
+    rightElbow.position.y = -0.3 * h;
+    rightShoulder.add(rightElbow);
+    const rForearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.048 * b, 0.24 * h, 4, 8), skinMat);
+    rForearm.position.y = -0.14 * h;
+    rightElbow.add(rForearm);
+
+    const leftHip = new THREE.Group();
+    leftHip.position.set(0.12 * b, -0.05 * h, 0);
+    hips.add(leftHip);
+    const lThigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.075 * b, 0.34 * h, 4, 8), shortMat);
+    lThigh.position.y = -0.22 * h;
+    lThigh.castShadow = true;
+    leftHip.add(lThigh);
+    const leftKnee = new THREE.Group();
+    leftKnee.position.y = -0.44 * h;
+    leftHip.add(leftKnee);
+    const lShin = new THREE.Mesh(new THREE.CapsuleGeometry(0.058 * b, 0.36 * h, 4, 8), skinMat);
+    lShin.position.y = -0.22 * h;
+    leftKnee.add(lShin);
+    const leftFoot = new THREE.Mesh(new THREE.BoxGeometry(0.12 * b, 0.08, 0.26), shoeMat);
+    leftFoot.position.set(0, -0.44 * h, 0.05);
+    leftKnee.add(leftFoot);
+
+    const rightHip = new THREE.Group();
+    rightHip.position.set(-0.12 * b, -0.05 * h, 0);
+    hips.add(rightHip);
+    const rThigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.075 * b, 0.34 * h, 4, 8), shortMat);
+    rThigh.position.y = -0.22 * h;
+    rThigh.castShadow = true;
+    rightHip.add(rThigh);
+    const rightKnee = new THREE.Group();
+    rightKnee.position.y = -0.44 * h;
+    rightHip.add(rightKnee);
+    const rShin = new THREE.Mesh(new THREE.CapsuleGeometry(0.058 * b, 0.36 * h, 4, 8), skinMat);
+    rShin.position.y = -0.22 * h;
+    rightKnee.add(rShin);
+    const rightFoot = new THREE.Mesh(new THREE.BoxGeometry(0.12 * b, 0.08, 0.26), shoeMat);
+    rightFoot.position.set(0, -0.44 * h, 0.05);
+    rightKnee.add(rightFoot);
+
+    return {
+      root, hips, hipBaseY, torso, head,
+      leftShoulder, rightShoulder, leftElbow, rightElbow,
+      leftHip, rightHip, leftKnee, rightKnee, leftFoot, rightFoot
+    };
+  }
+
+  _buildMarkerRing() {
+    const color = this.team === 'home' ? 0x38bdf8 : 0xff3b4e;
+    const geo = new THREE.RingGeometry(0.46, 0.58, 28);
+    const mat = new THREE.MeshBasicMaterial({
+      color,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false
+    });
+    const ring = new THREE.Mesh(geo, mat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.03;
+    ring.visible = false;
+    return ring;
+  }
+
+  setControlled(isControlled) {
+    this.markerRing.visible = isControlled;
+    if (isControlled) {
+      this.markerRing.material.opacity = 0.92;
+      this.markerRing.scale.setScalar(1.12);
+    }
+  }
+
+  startShotCharge() {
+    this.isChargingShot = true;
+    this.shotMeter = 0;
+  }
+
+  releaseShot(ball, targetHoopPos) {
+    if (!this.isChargingShot) return;
+    this.isChargingShot = false;
+
+    const dist = dist2D(this.position.x, this.position.z, targetHoopPos.x, targetHoopPos.z);
+    const isThree = checkThreePointShot(this.position.x, this.position.z, targetHoopPos.x);
+    const canDunk = dist < 2.25 && this.stats.dunk > 0.55 && this.stamina > 20;
+
+    ball.releaseFromOwner();
+    ball.lastShooter = this;
+    ball.shotOrigin.copy(this.position);
+    ball.shotIsThree = isThree;
+    ball.shotInFlight = true;
+    ball.resetShotTracking();
+
+    if (canDunk) {
+      this.anim.triggerDunk();
+      this.stamina = Math.max(0, this.stamina - 16);
+      const dirX = (targetHoopPos.x - this.position.x) / Math.max(0.1, dist);
+      const dirZ = (targetHoopPos.z - this.position.z) / Math.max(0.1, dist);
+      ball.position.set(
+        targetHoopPos.x - dirX * 0.22,
+        targetHoopPos.y + 0.35,
+        targetHoopPos.z - dirZ * 0.22
+      );
+      ball.velocity.set(dirX * 1.4, -3.6, dirZ * 1.4);
+      this.eventBus.emit('play:dunk', { player: this, hoopSide: targetHoopPos.x > 0 ? 1 : -1 });
+      return;
+    }
+
+    const sweetSpotDiff = Math.abs(this.shotMeter - 0.77);
+    const meterFactor = clamp(1 - sweetSpotDiff * 2.4, 0.2, 1.15);
+    const baseRate = isThree ? this.stats.threePt : this.stats.midRange;
+    const makeChance = clamp(baseRate * 0.62 * meterFactor + (this.stamina / 100) * 0.14, 0.12, 0.92);
+    const willMake = Math.random() < makeChance;
+
+    const isFade = Math.hypot(this.velocity.x, this.velocity.z) > 3.2;
+    this.anim.triggerShot(isFade);
+    this.stamina = Math.max(0, this.stamina - 8);
+
+    const flightTime = clamp(0.68 + dist * 0.055, 0.72, 1.35);
+    const jitter = willMake ? (Math.random() - 0.5) * 0.07 : (Math.random() > 0.5 ? 0.38 : -0.38);
+
+    const targetX = targetHoopPos.x + jitter;
+    const targetY = targetHoopPos.y + 0.08;
+    const targetZ = targetHoopPos.z + (willMake ? (Math.random() - 0.5) * 0.07 : 0.32);
+
+    const startY = this.position.y + 2.15 * this.heightScale;
+    ball.position.set(this.position.x, startY, this.position.z);
+
+    ball.velocity.set(
+      (targetX - ball.position.x) / flightTime,
+      (targetY - ball.position.y - 0.5 * COURT_CONSTANTS.GRAVITY * flightTime * flightTime) / flightTime,
+      (targetZ - ball.position.z) / flightTime
+    );
+    ball.spin.set(0, 0, -this.facing === 0 ? -9 : 9);
+
+    this.eventBus.emit('play:shot_released', { player: this, isThree, meter: this.shotMeter, willMake });
+  }
+
+  passBall(ball, receiver) {
+    if (!receiver || receiver === this) return;
+    ball.releaseFromOwner();
+    ball.lastShooter = this;
+    ball.shotInFlight = false;
+    ball.resetShotTracking();
+
+    const start = ball.position.clone();
+    const end = receiver.position.clone().add(new THREE.Vector3(0, 1.35, 0));
+    const dist = start.distanceTo(end);
+    const t = clamp(dist / 16, 0.16, 0.55);
+
+    ball.velocity.set(
+      (end.x - start.x) / t,
+      (end.y - start.y - 0.5 * COURT_CONSTANTS.GRAVITY * t * t) / t,
+      (end.z - start.z) / t
+    );
+    this.eventBus.emit('play:pass', { passer: this, receiver });
+  }
+
+  triggerSkillMove(type, targetHoopPos) {
+    if (this.skillCooldown > 0 || this.stamina < 12) return;
+    this.skillCooldown = 1.1;
+    this.stamina = Math.max(0, this.stamina - 14);
+
+    const toHoopX = targetHoopPos.x - this.position.x;
+    const toHoopZ = targetHoopPos.z - this.position.z;
+    const len = Math.hypot(toHoopX, toHoopZ) || 1;
+    const dirX = toHoopX / len;
+    const dirZ = toHoopZ / len;
+
+    if (type === 'euro') {
+      this.euroStepTimer = 0.42;
+      const perpX = -dirZ * (Math.random() > 0.5 ? 1 : -1);
+      const perpZ = dirX * (Math.random() > 0.5 ? 1 : -1);
+      this.velocity.x = dirX * 5.2 + perpX * 6.8;
+      this.velocity.z = dirZ * 5.2 + perpZ * 6.8;
+    } else if (type === 'stepback') {
+      this.stepBackTimer = 0.36;
+      this.velocity.x = -dirX * 7.8;
+      this.velocity.z = -dirZ * 7.8;
+    } else {
+      this.crossoverTimer = 0.35;
+      this.velocity.x = dirX * 6.5 - dirZ * 4.5;
+      this.velocity.z = dirZ * 6.5 + dirX * 4.5;
+    }
+    this.eventBus.emit('play:skill_move', { player: this, type });
+  }
+
+  update(dt, ball, targetHoopPos, isDefending) {
+    if (this.skillCooldown > 0) this.skillCooldown -= dt;
+    if (this.euroStepTimer > 0) this.euroStepTimer -= dt;
+    if (this.stepBackTimer > 0) this.stepBackTimer -= dt;
+    if (this.crossoverTimer > 0) this.crossoverTimer -= dt;
+    if (this.stealCooldown > 0) this.stealCooldown -= dt;
+
+    if (this.isChargingShot) {
+      this.shotMeter = Math.min(1.0, this.shotMeter + dt * 1.15);
+    }
+
+    const speed = Math.hypot(this.velocity.x, this.velocity.z);
+    if (speed < 2.5 && !this.isChargingShot) {
+      this.stamina = Math.min(100, this.stamina + dt * 11);
+    }
+
+    this.position.addScaledVector(this.velocity, dt);
+    this.velocity.x *= Math.exp(-7.5 * dt);
+    this.velocity.z *= Math.exp(-7.5 * dt);
+
+    this.position.x = clamp(this.position.x, -COURT_CONSTANTS.HALF_LENGTH - 0.5, COURT_CONSTANTS.HALF_LENGTH + 0.5);
+    this.position.z = clamp(this.position.z, -COURT_CONSTANTS.HALF_WIDTH - 0.4, COURT_CONSTANTS.HALF_WIDTH + 0.4);
+
+    if (speed > 0.4) {
+      this.targetFacing = Math.atan2(this.velocity.x, this.velocity.z);
+    } else if (ball.owner === this) {
+      this.targetFacing = Math.atan2(targetHoopPos.x - this.position.x, targetHoopPos.z - this.position.z);
+    }
+    this.facing = dampAngle(this.facing, this.targetFacing, 12, dt);
+
+    this.rig.root.position.copy(this.position);
+    this.rig.root.rotation.y = this.facing;
+
+    const hasBall = ball.owner === this;
+    if (hasBall) {
+      const dribbleOffset = this.isDribbling
+        ? Math.abs(Math.sin(this.anim.dribblePhase)) * 0.85 + 0.25
+        : 1.55 * this.heightScale;
+      const sideSign = this.team === 'home' ? -1 : 1;
+      ball.position.set(
+        this.position.x + Math.sin(this.facing) * 0.48 + Math.cos(this.facing) * 0.26 * sideSign,
+        this.position.y + dribbleOffset,
+        this.position.z + Math.cos(this.facing) * 0.48 - Math.sin(this.facing) * 0.26 * sideSign
+      );
+      ball.syncVisual(dt);
+    }
+
+    this.anim.update(dt, {
+      speed,
+      maxSpeed: this.stats.speed,
+      hasBall,
+      isDribbling: hasBall && this.isDribbling,
+      isAirborne: this.isAirborne,
+      isDefending,
+      isEuroStep: this.euroStepTimer > 0,
+      isStepBack: this.stepBackTimer > 0,
+      isCrossover: this.crossoverTimer > 0,
+      ballWorldPos: ball.position,
+      hoopWorldPos: targetHoopPos
+    });
+  }
+}
+
+// ===== js/team.js =====
+
+const ROSTER_TEMPLATES = [
+  { role: 'PG', name: 'K. VANCE', number: 7, heightScale: 0.96, buildScale: 0.95, speed: 7.8, threePt: 0.84, pass: 0.9, dunk: 0.62, archetype: 'playmaker', x: -5.2, z: 0.4 },
+  { role: 'SG', name: 'J. STERLING', number: 23, heightScale: 1.0, buildScale: 1.0, speed: 7.4, threePt: 0.88, pass: 0.72, dunk: 0.8, archetype: 'shooter', x: -6.8, z: -4.4 },
+  { role: 'SF', name: 'M. KANE', number: 11, heightScale: 1.03, buildScale: 1.05, speed: 7.0, threePt: 0.75, pass: 0.76, dunk: 0.88, archetype: 'slasher', x: -6.8, z: 4.4 },
+  { role: 'PF', name: 'D. BROOKS', number: 32, heightScale: 1.07, buildScale: 1.15, speed: 6.2, threePt: 0.62, pass: 0.68, dunk: 0.86, archetype: 'big', x: -9.8, z: -2.4 },
+  { role: 'C',  name: 'T. WALLACE', number: 55, heightScale: 1.12, buildScale: 1.24, speed: 5.6, threePt: 0.45, pass: 0.62, dunk: 0.92, archetype: 'big', x: -10.5, z: 2.2 }
+];
+
+class Team {
+  constructor(scene, optimizer, eventBus, side) {
+    this.side = side;
+    this.players = [];
+    this.controlledIndex = 0;
+
+    const isHome = side === 'home';
+    const jerseyColor = isHome ? '#1d4ed8' : '#dc2626';
+    const shoeColor = isHome ? '#38bdf8' : '#fbbf24';
+    const skins = ['#f1c27d', '#c68642', '#8d5524', '#e0ac69', '#5c3818'];
+
+    ROSTER_TEMPLATES.forEach((tpl, i) => {
+      const sign = isHome ? 1 : -1;
+      const player = new Player(scene, optimizer, eventBus, {
+        id: `${side}_${tpl.role}`,
+        name: tpl.name,
+        number: tpl.number,
+        team: side,
+        role: tpl.role,
+        archetype: tpl.archetype,
+        heightScale: tpl.heightScale,
+        buildScale: tpl.buildScale,
+        speed: tpl.speed,
+        threePt: tpl.threePt,
+        midRange: Math.min(0.92, tpl.threePt + 0.08),
+        dunk: tpl.dunk,
+        defense: 0.65 + (tpl.heightScale - 0.95) * 0.8,
+        pass: tpl.pass,
+        jerseyColor,
+        skinColor: skins[i % skins.length],
+        shoeColor,
+        x: tpl.x * sign,
+        z: tpl.z * sign
+      });
+      this.players.push(player);
+    });
+
+    if (isHome) {
+      this.setControlledIndex(0);
+    }
+  }
+
+  getControlledPlayer() {
+    return this.players[this.controlledIndex];
+  }
+
+  setControlledIndex(idx) {
+    if (this.side !== 'home') return;
+    this.players.forEach((p, i) => p.setControlled(i === idx));
+    this.controlledIndex = idx;
+  }
+
+  switchToClosestToBall(ball) {
+    if (this.side !== 'home') return;
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    this.players.forEach((p, i) => {
+      const d = dist2D(p.position.x, p.position.z, ball.position.x, ball.position.z);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    });
+    this.setControlledIndex(bestIdx);
+  }
+
+  getTargetHoopPos() {
+    const x = this.side === 'home' ? COURT_CONSTANTS.HOOP_X : -COURT_CONSTANTS.HOOP_X;
+    return { x, y: COURT_CONSTANTS.HOOP_Y, z: 0 };
+  }
+
+  getBestPassTarget(passer) {
+    let best = null;
+    let bestScore = -Infinity;
+    const hoop = this.getTargetHoopPos();
+    for (const mate of this.players) {
+      if (mate === passer) continue;
+      const dist = dist2D(passer.position.x, passer.position.z, mate.position.x, mate.position.z);
+      const hoopDist = dist2D(mate.position.x, mate.position.z, hoop.x, hoop.z);
+      const score = (16 - Math.abs(hoopDist - 6.5)) - dist * 0.45;
+      if (score > bestScore) {
+        bestScore = score;
+        best = mate;
+      }
+    }
+    return best;
+  }
+}
+
+// ===== js/enemy.js =====
+
+class TeamAI {
+  constructor(eventBus, difficulty = 'pro') {
+    this.eventBus = eventBus;
+    this.difficulty = difficulty;
+    this.decisionTimer = 0;
+  }
+
+  setDifficulty(diff) {
+    this.difficulty = diff;
+  }
+
+  update(dt, offenseTeam, defenseTeam, ball, skipControlledHome = true) {
+    this.decisionTimer -= dt;
+    const hoop = offenseTeam.getTargetHoopPos();
+    const controlled = skipControlledHome ? offenseTeam.getControlledPlayer() : null;
+
+    const aggro = this.difficulty === 'rookie' ? 0.55 : this.difficulty === 'pro' ? 0.8 : 1.0;
+
+    offenseTeam.players.forEach((p, idx) => {
+      if (p === controlled) return;
+
+      const hasBall = ball.owner === p;
+      const defTarget = defenseTeam.players[idx] || defenseTeam.players[0];
+
+      if (hasBall) {
+        const distHoop = dist2D(p.position.x, p.position.z, hoop.x, hoop.z);
+        const dx = hoop.x - p.position.x;
+        const dz = hoop.z - p.position.z;
+        const len = Math.hypot(dx, dz) || 1;
+
+        if (distHoop > 7.2) {
+          p.velocity.x += (dx / len) * p.stats.speed * 1.9 * dt;
+          p.velocity.z += (dz / len) * p.stats.speed * 1.9 * dt;
+        } else if (this.decisionTimer <= 0) {
+          const roll = Math.random();
+          if (roll < 0.24 * aggro) {
+            p.startShotCharge();
+            p.shotMeter = 0.72 + Math.random() * 0.12;
+            p.releaseShot(ball, hoop);
+          } else if (roll < 0.56) {
+            const mate = offenseTeam.getBestPassTarget(p);
+            if (mate) p.passBall(ball, mate);
+          } else {
+            p.triggerSkillMove(Math.random() > 0.5 ? 'euro' : 'stepback', hoop);
+          }
+        }
+      } else {
+        const spacingZ = (idx - 2) * 2.55;
+        const targetX = hoop.x - Math.sign(hoop.x) * (idx === 4 ? 2.4 : 6.4);
+        const dx = targetX - p.position.x;
+        const dz = spacingZ - p.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.8) {
+          p.velocity.x += (dx / dist) * p.stats.speed * 1.45 * dt;
+          p.velocity.z += (dz / dist) * p.stats.speed * 1.45 * dt;
+        }
+      }
+
+      if (defTarget && ball.owner !== p) {
+        const markX = defTarget.position.x * 0.82 + hoop.x * 0.18;
+        const markZ = defTarget.position.z * 0.88;
+        const dx = markX - p.position.x;
+        const dz = markZ - p.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.6) {
+          p.velocity.x += (dx / dist) * p.stats.speed * 1.55 * dt;
+          p.velocity.z += (dz / dist) * p.stats.speed * 1.55 * dt;
+        }
+
+        if (ball.owner && ball.owner.team !== p.team && p.stealCooldown <= 0) {
+          const dBall = dist2D(p.position.x, p.position.z, ball.owner.position.x, ball.owner.position.z);
+          if (dBall < 0.95 && Math.random() < 0.012 * aggro) {
+            p.stealCooldown = 2.4;
+            const prevOwner = ball.owner;
+            ball.attachToPlayer(p);
+            this.eventBus.emit('play:steal', { stealer: p, victim: prevOwner });
+          }
+        }
+      }
+    });
+
+    if (this.decisionTimer <= 0) {
+      this.decisionTimer = 0.75;
+    }
+  }
+}
+
+// ===== js/audio.js =====
+class SoundEngine {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+    this.masterVolume = 0.65;
+    this.noiseBuffer = null;
+  }
+
+  unlock() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      this.ctx = new AudioCtx();
+      this._createNoiseBuffer();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
+  _createNoiseBuffer() {
+    const length = this.ctx.sampleRate * 1.5;
+    const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    this.noiseBuffer = buffer;
+  }
+
+  setMuted(muted) {
+    this.muted = Boolean(muted);
+  }
+
+  setVolume(vol) {
+    this.masterVolume = Math.max(0, Math.min(1, vol));
+  }
+
+  playBounce(intensity = 0.6) {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(165 + intensity * 45, now);
+    osc.frequency.exponentialRampToValueAtTime(52, now + 0.09);
+
+    gain.gain.setValueAtTime(0.32 * intensity * this.masterVolume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.11);
+  }
+
+  playRimHit(intensity = 0.7) {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(190, now + 0.14);
+
+    gain.gain.setValueAtTime(0.18 * intensity * this.masterVolume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.17);
+  }
+
+  playSwish() {
+    if (this.muted || !this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(2400, now);
+    filter.Q.setValueAtTime(1.8, now);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.28 * this.masterVolume, now + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    src.start(now);
+    src.stop(now + 0.26);
+  }
+
+  playWhistle(duration = 0.35) {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(2780, now);
+    lfo.frequency.setValueAtTime(36, now);
+    lfoGain.gain.setValueAtTime(95, now);
+
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc.frequency);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.18 * this.masterVolume, now + 0.02);
+    gain.gain.setValueAtTime(0.18 * this.masterVolume, now + duration - 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+
+    osc.start(now);
+    lfo.start(now);
+    osc.stop(now + duration + 0.02);
+    lfo.stop(now + duration + 0.02);
+  }
+
+  playCrowdCheer(intensity = 0.8) {
+    if (this.muted || !this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(950, now);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.24 * intensity * this.masterVolume, now + 0.25);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.45);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    src.start(now);
+    src.stop(now + 1.5);
+  }
+}
+
+// ===== js/effects.js =====
+
+class EffectsManager {
+  constructor(scene, optimizer) {
+    this.scene = scene;
+    this.optimizer = optimizer;
+    this.particles = [];
+    this.rings = [];
+    this.callouts = [];
+
+    this._initPools();
+  }
+
+  _initPools() {
+    const pGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
+    this.optimizer.createPool(
+      'particle',
+      () => {
+        const mat = new THREE.MeshBasicMaterial({ color: 0xff9d42, transparent: true, opacity: 1 });
+        const mesh = new THREE.Mesh(pGeo, mat);
+        mesh.visible = false;
+        this.scene.add(mesh);
+        return { mesh, vel: new THREE.Vector3(), life: 0, maxLife: 0.6 };
+      },
+      (p) => {
+        p.mesh.visible = false;
+        p.life = 0;
+      },
+      48
+    );
+
+    const rGeo = new THREE.RingGeometry(0.2, 0.34, 24);
+    this.optimizer.createPool(
+      'ring',
+      () => {
+        const mat = new THREE.MeshBasicMaterial({
+          color: 0xff7b1c,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.9,
+          depthWrite: false
+        });
+        const mesh = new THREE.Mesh(rGeo, mat);
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.visible = false;
+        this.scene.add(mesh);
+        return { mesh, life: 0, maxLife: 0.55, maxScale: 4.5 };
+      },
+      (r) => {
+        r.mesh.visible = false;
+        r.mesh.scale.setScalar(1);
+      },
+      10
+    );
+  }
+
+  spawnBurst(origin, colorHex = 0xff7b1c, count = 18, speed = 5.5) {
+    for (let i = 0; i < count; i++) {
+      const p = this.optimizer.acquire('particle');
+      if (!p) break;
+      p.mesh.position.copy(origin);
+      p.mesh.material.color.setHex(colorHex);
+      p.mesh.material.opacity = 1;
+      p.mesh.visible = true;
+
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.random() * Math.PI * 0.6;
+      const spd = speed * (0.45 + Math.random() * 0.85);
+      p.vel.set(
+        Math.sin(phi) * Math.cos(theta) * spd,
+        Math.cos(phi) * spd + 1.8,
+        Math.sin(phi) * Math.sin(theta) * spd
+      );
+      p.life = 0;
+      p.maxLife = 0.45 + Math.random() * 0.35;
+      this.particles.push(p);
+    }
+  }
+
+  spawnShockwave(x, z, colorHex = 0xff7b1c, maxScale = 4.2) {
+    const r = this.optimizer.acquire('ring');
+    if (!r) return;
+    r.mesh.position.set(x, 0.04, z);
+    r.mesh.material.color.setHex(colorHex);
+    r.mesh.material.opacity = 0.85;
+    r.mesh.scale.setScalar(0.5);
+    r.mesh.visible = true;
+    r.life = 0;
+    r.maxLife = 0.5;
+    r.maxScale = maxScale;
+    this.rings.push(r);
+  }
+
+  spawnCallout(text, position, color = '#ff9d42') {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 96;
+    const ctx = canvas.getContext('2d');
+    ctx.font = 'italic 900 44px Chakra Petch, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+    ctx.strokeText(text, 128, 52);
+    ctx.fillStyle = color;
+    ctx.fillText(text, 128, 52);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+    const sprite = new THREE.Sprite(mat);
+    sprite.position.copy(position).add(new THREE.Vector3(0, 1.1, 0));
+    sprite.scale.set(2.8, 1.05, 1);
+    this.scene.add(sprite);
+
+    this.callouts.push({ sprite, life: 0, maxLife: 1.35 });
+  }
+
+  update(dt) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        this.optimizer.release('particle', p);
+        this.particles.splice(i, 1);
+        continue;
+      }
+      p.vel.y -= 14.5 * dt;
+      p.mesh.position.addScaledVector(p.vel, dt);
+      p.mesh.rotation.x += 8 * dt;
+      p.mesh.rotation.y += 6 * dt;
+      p.mesh.material.opacity = 1 - p.life / p.maxLife;
+    }
+
+    for (let i = this.rings.length - 1; i >= 0; i--) {
+      const r = this.rings[i];
+      r.life += dt;
+      if (r.life >= r.maxLife) {
+        this.optimizer.release('ring', r);
+        this.rings.splice(i, 1);
+        continue;
+      }
+      const t = r.life / r.maxLife;
+      const scale = 0.5 + t * r.maxScale;
+      r.mesh.scale.setScalar(scale);
+      r.mesh.material.opacity = (1 - t) * 0.85;
+    }
+
+    for (let i = this.callouts.length - 1; i >= 0; i--) {
+      const c = this.callouts[i];
+      c.life += dt;
+      if (c.life >= c.maxLife) {
+        this.scene.remove(c.sprite);
+        c.sprite.material.map.dispose();
+        c.sprite.material.dispose();
+        this.callouts.splice(i, 1);
+        continue;
+      }
+      c.sprite.position.y += dt * 1.45;
+      c.sprite.material.opacity = 1 - Math.pow(c.life / c.maxLife, 1.6);
+    }
+  }
+}
+
+// ===== js/input.js =====
+
+class InputManager {
+  constructor(eventBus) {
+    this.eventBus = eventBus;
+    this.keys = new Set();
+
+    this.moveVec = { x: 0, z: 0 };
+    this.touchMoveVec = { x: 0, z: 0 };
+    this.sprint = false;
+
+    this.shotPressed = false;
+    this.shotReleased = false;
+    this.passTriggered = false;
+    this.skillTriggered = false;
+    this.cameraToggleTriggered = false;
+    this.pauseTriggered = false;
+
+    this._onKeyDownBound = this._onKeyDown.bind(this);
+    this._onKeyUpBound = this._onKeyUp.bind(this);
+
+    window.addEventListener('keydown', this._onKeyDownBound);
+    window.addEventListener('keyup', this._onKeyUpBound);
+  }
+
+  _onKeyDown(e) {
+    const code = e.code;
+    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+      e.preventDefault();
+    }
+    this.eventBus.emit('input:interact');
+
+    if (!this.keys.has(code)) {
+      this.keys.add(code);
+      if (code === 'Space') this.shotPressed = true;
+      if (code === 'KeyE') this.passTriggered = true;
+      if (code === 'KeyQ') this.skillTriggered = true;
+      if (code === 'KeyC') this.cameraToggleTriggered = true;
+      if (code === 'Escape') this.pauseTriggered = true;
+    }
+  }
+
+  _onKeyUp(e) {
+    const code = e.code;
+    this.keys.delete(code);
+    if (code === 'Space') this.shotReleased = true;
+  }
+
+  setTouchMove(x, z) {
+    this.touchMoveVec.x = clamp(x, -1, 1);
+    this.touchMoveVec.z = clamp(z, -1, 1);
+  }
+
+  triggerTouchShotDown() {
+    this.eventBus.emit('input:interact');
+    this.shotPressed = true;
+  }
+
+  triggerTouchShotUp() {
+    this.shotReleased = true;
+  }
+
+  triggerTouchPass() {
+    this.eventBus.emit('input:interact');
+    this.passTriggered = true;
+  }
+
+  triggerTouchSkill() {
+    this.eventBus.emit('input:interact');
+    this.skillTriggered = true;
+  }
+
+  update() {
+    let x = this.touchMoveVec.x;
+    let z = this.touchMoveVec.z;
+
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) x -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) x += 1;
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) z -= 1;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) z += 1;
+
+    const len = Math.hypot(x, z);
+    if (len > 1) {
+      x /= len;
+      z /= len;
+    }
+    this.moveVec.x = x;
+    this.moveVec.z = z;
+    this.sprint = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+  }
+
+  consumeActions() {
+    const actions = {
+      shotPressed: this.shotPressed,
+      shotReleased: this.shotReleased,
+      pass: this.passTriggered,
+      skill: this.skillTriggered,
+      cameraToggle: this.cameraToggleTriggered,
+      pause: this.pauseTriggered
+    };
+    this.shotPressed = false;
+    this.shotReleased = false;
+    this.passTriggered = false;
+    this.skillTriggered = false;
+    this.cameraToggleTriggered = false;
+    this.pauseTriggered = false;
+    return actions;
+  }
+
+  dispose() {
+    window.removeEventListener('keydown', this._onKeyDownBound);
+    window.removeEventListener('keyup', this._onKeyUpBound);
+  }
+}
+
+// ===== js/ui.js =====
+
+class GameUI {
+  constructor(rootEl, eventBus, input) {
+    this.root = rootEl;
+    this.eventBus = eventBus;
+    this.input = input;
+
+    this.els = {};
+    this._buildLayout();
+    this._bindTouchControls();
+  }
+
+  _buildLayout() {
+    this.root.innerHTML = `
+      <style>
+        .hud-bar {
+          position: absolute;
+          top: 12px;
+          left: 50%;
+          transform: translateX(-50%);
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 7px 14px;
+          background: var(--glass-bg);
+          backdrop-filter: blur(10px);
+          border: 1px solid var(--glass-border);
+          border-radius: 14px;
+          font-family: var(--font-display);
+          box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+        }
+        .team-box {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          font-weight: 700;
+          font-size: 16px;
+        }
+        .dot-home { width: 10px; height: 10px; border-radius: 50%; background: var(--blue-team); }
+        .dot-away { width: 10px; height: 10px; border-radius: 50%; background: var(--red-team); }
+        .score-num { font-size: 24px; min-width: 28px; text-align: center; }
+        .clock-box {
+          background: rgba(0,0,0,0.45);
+          padding: 4px 10px;
+          border-radius: 8px;
+          text-align: center;
+          line-height: 1.1;
+        }
+        .quarter-txt { font-size: 10px; color: #94a3b8; letter-spacing: 1px; }
+        .clock-txt { font-size: 17px; color: #fbbf24; }
+        .shot-clock { font-size: 15px; color: var(--accent); font-weight: 700; padding: 0 4px; }
+        .hud-btn {
+          pointer-events: auto;
+          background: rgba(255,255,255,0.09);
+          border: 1px solid rgba(255,255,255,0.18);
+          color: #fff;
+          border-radius: 9px;
+          padding: 6px 10px;
+          font-family: var(--font-display);
+          font-size: 12px;
+          cursor: pointer;
+        }
+        .hud-btn:active { transform: scale(0.95); }
+
+        .player-bars {
+          position: absolute;
+          bottom: 18px;
+          left: 50%;
+          transform: translateX(-50%);
+          width: 240px;
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          background: var(--glass-bg);
+          padding: 8px 12px;
+          border-radius: 12px;
+          border: 1px solid var(--glass-border);
+        }
+        .meter-track {
+          height: 8px;
+          border-radius: 999px;
+          background: rgba(255,255,255,0.12);
+          overflow: hidden;
+          position: relative;
+        }
+        .meter-fill { height: 100%; width: 0%; transition: width 0.05s linear; }
+        .shot-sweet {
+          position: absolute;
+          top: 0; bottom: 0;
+          left: 68%; width: 18%;
+          background: rgba(34,197,94,0.45);
+        }
+
+        .toast-banner {
+          position: absolute;
+          top: 76px;
+          left: 50%;
+          transform: translateX(-50%) scale(0.92);
+          padding: 6px 18px;
+          border-radius: 999px;
+          background: linear-gradient(90deg, #ff7b1c, #ff3b4e);
+          font-family: var(--font-display);
+          font-weight: 700;
+          font-style: italic;
+          letter-spacing: 1.5px;
+          opacity: 0;
+          transition: all 0.25s ease;
+        }
+        .toast-banner.show { opacity: 1; transform: translateX(-50%) scale(1); }
+
+        .joy-zone {
+          pointer-events: auto;
+          position: absolute;
+          left: 24px;
+          bottom: 24px;
+          width: 126px;
+          height: 126px;
+          border-radius: 50%;
+          background: rgba(255,255,255,0.08);
+          border: 1px solid rgba(255,255,255,0.22);
+          touch-action: none;
+        }
+        .joy-knob {
+          position: absolute;
+          left: 50%; top: 50%;
+          width: 52px; height: 52px;
+          margin: -26px 0 0 -26px;
+          border-radius: 50%;
+          background: radial-gradient(circle at 35% 35%, #ff9d42, #d95d16);
+          box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+        }
+        .action-pad {
+          pointer-events: auto;
+          position: absolute;
+          right: 24px;
+          bottom: 24px;
+          display: grid;
+          grid-template-columns: repeat(2, 68px);
+          gap: 10px;
+          touch-action: none;
+        }
+        .touch-btn {
+          height: 64px;
+          border-radius: 18px;
+          border: 1px solid rgba(255,255,255,0.25);
+          background: rgba(16, 22, 36, 0.78);
+          color: #fff;
+          font-family: var(--font-display);
+          font-weight: 700;
+          font-size: 13px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .touch-btn.primary {
+          background: linear-gradient(135deg, #ff7b1c, #ea580c);
+          grid-column: span 2;
+        }
+
+        .overlay-screen {
+          pointer-events: auto;
+          position: fixed;
+          inset: 0;
+          display: none;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 16px;
+          background: radial-gradient(circle at 50% 35%, rgba(24,35,61,0.82), rgba(7,10,18,0.95));
+          backdrop-filter: blur(8px);
+          padding: 24px;
+        }
+        .overlay-screen.active { display: flex; }
+        .menu-card {
+          width: min(460px, 92vw);
+          background: var(--glass-bg);
+          border: 1px solid var(--glass-border);
+          border-radius: 20px;
+          padding: 24px;
+          display: flex;
+          flex-direction: column;
+          gap: 14px;
+        }
+        .title-hero {
+          font-family: var(--font-display);
+          font-size: clamp(32px, 6vw, 52px);
+          font-style: italic;
+          font-weight: 700;
+          text-align: center;
+          color: #fff;
+          text-shadow: 0 0 28px var(--accent-glow);
+        }
+        .row-opts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+        .opt-btn {
+          padding: 10px;
+          border-radius: 12px;
+          border: 1px solid rgba(255,255,255,0.16);
+          background: rgba(255,255,255,0.06);
+          color: #cbd5e1;
+          font-family: var(--font-display);
+          font-weight: 700;
+          cursor: pointer;
+        }
+        .opt-btn.selected {
+          background: var(--accent);
+          color: #090d16;
+          border-color: transparent;
+        }
+        .play-cta {
+          padding: 14px;
+          border-radius: 14px;
+          border: none;
+          background: linear-gradient(90deg, #ff7b1c, #ff4d29);
+          color: #fff;
+          font-family: var(--font-display);
+          font-size: 20px;
+          font-weight: 700;
+          letter-spacing: 1px;
+          cursor: pointer;
+        }
+        .fps-tag {
+          position: absolute;
+          top: 14px;
+          right: 14px;
+          font-family: var(--font-display);
+          font-size: 11px;
+          color: #94a3b8;
+        }
+      </style>
+
+      <div class="hud-bar" id="hud-bar">
+        <div class="team-box"><span class="dot-home"></span>HOME <span class="score-num" id="score-home">0</span></div>
+        <div class="clock-box">
+          <div class="quarter-txt" id="quarter-txt">Q1</div>
+          <div class="clock-txt" id="clock-txt">3:00</div>
+        </div>
+        <div class="shot-clock" id="shot-clock">24</div>
+        <div class="team-box"><span class="score-num" id="score-away">0</span>AWAY <span class="dot-away"></span></div>
+        <button class="hud-btn" id="btn-cam">CAM</button>
+        <button class="hud-btn" id="btn-pause">II</button>
+      </div>
+
+      <div class="fps-tag" id="fps-tag">60 FPS</div>
+      <div class="toast-banner" id="toast-banner">SWISH!</div>
+
+      <div class="player-bars" id="player-bars">
+        <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;">
+          <span id="player-name-tag">#7 K. VANCE</span>
+          <span id="stamina-txt">100%</span>
+        </div>
+        <div class="meter-track"><div class="meter-fill" id="stamina-fill" style="background:var(--stamina)"></div></div>
+        <div class="meter-track" id="shot-meter-track" style="display:none;">
+          <div class="shot-sweet"></div>
+          <div class="meter-fill" id="shot-fill" style="background:#fbbf24"></div>
+        </div>
+      </div>
+
+      <div class="joy-zone" id="joy-zone"><div class="joy-knob" id="joy-knob"></div></div>
+      <div class="action-pad" id="action-pad">
+        <button class="touch-btn" id="touch-pass">PASS / SW</button>
+        <button class="touch-btn" id="touch-skill">SKILL</button>
+        <button class="touch-btn primary" id="touch-shot">SHOOT / DUNK</button>
+      </div>
+
+      <div class="overlay-screen active" id="menu-screen">
+        <div class="title-hero">HOOPS 3D</div>
+        <div class="menu-card">
+          <div style="font-size:12px;color:#94a3b8;font-weight:700;">SÂN ĐẤU</div>
+          <div class="row-opts">
+            <button class="opt-btn selected" data-venue="arena">ARENA 5V5</button>
+            <button class="opt-btn" data-venue="street">STREET HOOPS</button>
+          </div>
+          <div style="font-size:12px;color:#94a3b8;font-weight:700;">ĐỘ KHÓ AI</div>
+          <div class="row-opts">
+            <button class="opt-btn" data-diff="rookie">ROOKIE</button>
+            <button class="opt-btn selected" data-diff="pro">PRO</button>
+            <button class="opt-btn" data-diff="hall" style="grid-column:span 2;">HALL OF FAME</button>
+          </div>
+          <div style="font-size:12px;color:#94a3b8;font-weight:700;">ĐỒ HỌA</div>
+          <div class="row-opts">
+            <button class="opt-btn" data-quality="low">LOW</button>
+            <button class="opt-btn selected" data-quality="high">HIGH</button>
+          </div>
+          <button class="play-cta" id="btn-start">BẮT ĐẦU TRẬN ĐẤU</button>
+        </div>
+      </div>
+
+      <div class="overlay-screen" id="pause-screen">
+        <div class="menu-card" style="text-align:center;">
+          <h2 id="pause-title" style="font-family:var(--font-display);font-size:28px;">TẠM DỪNG</h2>
+          <p id="final-summary" style="color:#cbd5e1;font-size:14px;"></p>
+          <button class="play-cta" id="btn-resume">TIẾP TỤC</button>
+          <button class="opt-btn" id="btn-restart">ĐẤU LẠI</button>
+          <button class="opt-btn" id="btn-to-menu">MENU CHÍNH</button>
+        </div>
+      </div>
+    `;
+
+    const q = (id) => this.root.querySelector(`#${id}`);
+    this.els = {
+      scoreHome: q('score-home'),
+      scoreAway: q('score-away'),
+      quarter: q('quarter-txt'),
+      clock: q('clock-txt'),
+      shotClock: q('shot-clock'),
+      fps: q('fps-tag'),
+      toast: q('toast-banner'),
+      playerTag: q('player-name-tag'),
+      staminaTxt: q('stamina-txt'),
+      staminaFill: q('stamina-fill'),
+      shotTrack: q('shot-meter-track'),
+      shotFill: q('shot-fill'),
+      menuScreen: q('menu-screen'),
+      pauseScreen: q('pause-screen'),
+      pauseTitle: q('pause-title'),
+      finalSummary: q('final-summary'),
+      btnStart: q('btn-start'),
+      btnResume: q('btn-resume'),
+      btnRestart: q('btn-restart'),
+      btnToMenu: q('btn-to-menu'),
+      btnCam: q('btn-cam'),
+      btnPause: q('btn-pause'),
+      joyZone: q('joy-zone'),
+      joyKnob: q('joy-knob'),
+      touchShot: q('touch-shot'),
+      touchPass: q('touch-pass'),
+      touchSkill: q('touch-skill')
+    };
+
+    this._bindMenuEvents();
+  }
+
+  _bindMenuEvents() {
+    this.root.querySelectorAll('[data-venue]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.root.querySelectorAll('[data-venue]').forEach((b) => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        this.eventBus.emit('ui:venue', btn.dataset.venue);
+      });
+    });
+
+    this.root.querySelectorAll('[data-diff]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.root.querySelectorAll('[data-diff]').forEach((b) => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        this.eventBus.emit('ui:difficulty', btn.dataset.diff);
+      });
+    });
+
+    this.root.querySelectorAll('[data-quality]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.root.querySelectorAll('[data-quality]').forEach((b) => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        this.eventBus.emit('ui:quality', btn.dataset.quality);
+      });
+    });
+
+    this.els.btnStart.addEventListener('click', () => this.eventBus.emit('ui:start'));
+    this.els.btnResume.addEventListener('click', () => this.eventBus.emit('ui:resume'));
+    this.els.btnRestart.addEventListener('click', () => this.eventBus.emit('ui:restart'));
+    this.els.btnToMenu.addEventListener('click', () => this.eventBus.emit('ui:menu'));
+    this.els.btnCam.addEventListener('click', () => this.eventBus.emit('ui:toggle_cam'));
+    this.els.btnPause.addEventListener('click', () => this.eventBus.emit('ui:pause'));
+  }
+
+  _bindTouchControls() {
+    let joyTouchId = null;
+    const maxR = 42;
+
+    const resetJoy = () => {
+      joyTouchId = null;
+      this.els.joyKnob.style.transform = 'translate(0px, 0px)';
+      this.input.setTouchMove(0, 0);
+    };
+
+    this.els.joyZone.addEventListener('touchstart', (e) => {
+      const t = e.changedTouches[0];
+      joyTouchId = t.identifier;
+      this.eventBus.emit('input:interact');
+    }, { passive: true });
+
+    this.els.joyZone.addEventListener('touchmove', (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier !== joyTouchId) continue;
+        const rect = this.els.joyZone.getBoundingClientRect();
+        const cx = rect.left + rect.width * 0.5;
+        const cy = rect.top + rect.height * 0.5;
+        let dx = t.clientX - cx;
+        let dy = t.clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxR) {
+          dx = (dx / dist) * maxR;
+          dy = (dy / dist) * maxR;
+        }
+        this.els.joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        this.input.setTouchMove(dx / maxR, dy / maxR);
+      }
+    }, { passive: true });
+
+    this.els.joyZone.addEventListener('touchend', resetJoy, { passive: true });
+    this.els.joyZone.addEventListener('touchcancel', resetJoy, { passive: true });
+
+    this.els.touchShot.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      this.input.triggerTouchShotDown();
+    }, { passive: false });
+    this.els.touchShot.addEventListener('touchend', (e) => {
+      e.preventDefault();
+      this.input.triggerTouchShotUp();
+    }, { passive: false });
+
+    this.els.touchPass.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      this.input.triggerTouchPass();
+    }, { passive: false });
+
+    this.els.touchSkill.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      this.input.triggerTouchSkill();
+    }, { passive: false });
+  }
+
+  showToast(text) {
+    this.els.toast.textContent = text;
+    this.els.toast.classList.add('show');
+    clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => this.els.toast.classList.remove('show'), 1400);
+  }
+
+  setScreen(state) {
+    this.els.menuScreen.classList.toggle('active', state === 'menu');
+    this.els.pauseScreen.classList.toggle('active', state === 'paused' || state === 'ended');
+    if (state === 'ended') {
+      this.els.pauseTitle.textContent = 'HẾT GIỜ';
+      this.els.btnResume.style.display = 'none';
+    } else {
+      this.els.pauseTitle.textContent = 'TẠM DỪNG';
+      this.els.btnResume.style.display = 'block';
+    }
+  }
+
+  updateHUD(state) {
+    this.els.scoreHome.textContent = state.scoreHome;
+    this.els.scoreAway.textContent = state.scoreAway;
+    this.els.quarter.textContent = `Q${state.quarter}`;
+    this.els.clock.textContent = formatClock(state.clock);
+    this.els.shotClock.textContent = String(Math.ceil(state.shotClock));
+    this.els.fps.textContent = `${state.fps} FPS`;
+
+    if (state.controlledPlayer) {
+      const p = state.controlledPlayer;
+      this.els.playerTag.textContent = `#${p.number} ${p.name}`;
+      this.els.staminaTxt.textContent = `${Math.round(p.stamina)}%`;
+      this.els.staminaFill.style.width = `${p.stamina}%`;
+
+      this.els.shotTrack.style.display = p.isChargingShot ? 'block' : 'none';
+      if (p.isChargingShot) {
+        this.els.shotFill.style.width = `${Math.round(p.shotMeter * 100)}%`;
+      }
+    }
+
+    if (state.isGameOver) {
+      this.els.finalSummary.textContent = `Tỉ số chung cuộc: HOME ${state.scoreHome} - ${state.scoreAway} AWAY`;
+    }
+  }
+}
+
+// ===== js/game.js =====
+
+const STORAGE_KEY = 'hoops3d_settings_v1';
+
+class HoopsGame {
+  constructor(canvas, uiRoot) {
+    this.canvas = canvas;
+    this.uiRoot = uiRoot;
+    this.eventBus = new EventBus();
+
+    this.settings = this._loadSettings();
+
+    this.renderer = new GameRenderer(canvas);
+    this.gameScene = new GameScene(this.renderer.instance);
+    this.scene = this.gameScene.instance;
+
+    this.lights = new GameLights(this.scene);
+    this.camera = new GameCamera();
+    this.renderer.initPostProcessing(this.scene, this.camera.instance);
+
+    this.optimizer = new Optimizer(this.renderer.instance, this.scene, this.camera.instance);
+    this.court = new Court(this.scene, this.optimizer);
+    this.ball = new Basketball(this.scene, this.optimizer);
+    this.physics = new PhysicsEngine(this.eventBus, this.court);
+    this.effects = new EffectsManager(this.scene, this.optimizer);
+    this.sound = new SoundEngine();
+    this.input = new InputManager(this.eventBus);
+    this.ui = new GameUI(this.uiRoot, this.eventBus, this.input);
+
+    this.homeTeam = new Team(this.scene, this.optimizer, this.eventBus, 'home');
+    this.awayTeam = new Team(this.scene, this.optimizer, this.eventBus, 'away');
+    this.ai = new TeamAI(this.eventBus, this.settings.difficulty);
+
+    this.phase = 'menu';
+    this.quarter = 1;
+    this.maxQuarters = 4;
+    this.clock = 180;
+    this.shotClock = 24;
+    this.scoreHome = 0;
+    this.scoreAway = 0;
+    this.offenseSide = 'home';
+    this.replayTimer = 0;
+    this.excitement = 0.25;
+    this.elapsed = 0;
+    this.lastTime = performance.now();
+    this.rafId = null;
+
+    this.applyVenue(this.settings.venue);
+    this.optimizer.setQualityPreset(this.settings.quality);
+
+    this._bindEvents();
+    this._resetBallToCenter();
+  }
+
+  _loadSettings() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) return { venue: 'arena', difficulty: 'pro', quality: 'high', ...JSON.parse(raw) };
+    } catch (_) {}
+    return { venue: 'arena', difficulty: 'pro', quality: 'high' };
+  }
+
+  _saveSettings() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.settings));
+    } catch (_) {}
+  }
+
+  applyVenue(venue) {
+    this.settings.venue = venue;
+    this._saveSettings();
+    this.gameScene.setVenue(venue);
+    this.lights.setVenue(venue);
+    this.court.setVenue(venue);
+  }
+
+  _bindEvents() {
+    this.eventBus.on('input:interact', () => this.sound.unlock());
+
+    this.eventBus.on('ui:venue', (v) => this.applyVenue(v));
+    this.eventBus.on('ui:difficulty', (d) => {
+      this.settings.difficulty = d;
+      this.ai.setDifficulty(d);
+      this._saveSettings();
+    });
+    this.eventBus.on('ui:quality', (q) => {
+      this.settings.quality = q;
+      this.optimizer.setQualityPreset(q);
+      this._saveSettings();
+    });
+
+    this.eventBus.on('ui:start', () => this.startMatch());
+    this.eventBus.on('ui:resume', () => this.resumeMatch());
+    this.eventBus.on('ui:restart', () => this.restartMatch());
+    this.eventBus.on('ui:menu', () => this.returnToMenu());
+    this.eventBus.on('ui:pause', () => this.pauseMatch());
+    this.eventBus.on('ui:toggle_cam', () => {
+      const m = this.camera.toggleMode();
+      this.ui.showToast(m === '2k' ? '2K CAM' : 'BROADCAST CAM');
+    });
+
+    this.eventBus.on('ball:bounce', ({ intensity }) => {
+      this.sound.playBounce(intensity);
+      if (intensity > 0.72) this.effects.spawnShockwave(this.ball.position.x, this.ball.position.z, 0xff9d42, 2.2);
+    });
+
+    this.eventBus.on('ball:rim_hit', ({ intensity }) => {
+      this.sound.playRimHit(intensity);
+      this.effects.spawnBurst(this.ball.position, 0xff5a1f, 8, 3.2);
+      if (intensity > 0.65) this.camera.triggerShake(0.16);
+    });
+
+    this.eventBus.on('play:dunk', ({ player, hoopSide }) => {
+      this.court.triggerRimDunk(hoopSide, 0.25);
+      this.camera.triggerShake(0.45);
+      this.sound.playRimHit(1.0);
+      this.sound.playCrowdCheer(1.0);
+      this.effects.spawnBurst(player.position.clone().add(new THREE.Vector3(0, 3.05, 0)), 0xff7b1c, 26, 6.8);
+      this.effects.spawnCallout('MONSTER DUNK!', player.position.clone().add(new THREE.Vector3(0, 2.4, 0)), '#ff7b1c');
+      this.excitement = 1.0;
+    });
+
+    this.eventBus.on('ball:scored', ({ hoopSide, shooter, isThree, isSwish, position }) => {
+      const pts = isThree ? 3 : 2;
+      const scoringHome = hoopSide > 0;
+      if (scoringHome) {
+        this.scoreHome += pts;
+        this.offenseSide = 'away';
+      } else {
+        this.scoreAway += pts;
+        this.offenseSide = 'home';
+      }
+
+      this.shotClock = 24;
+      this.excitement = Math.min(1, this.excitement + 0.55);
+
+      if (isSwish) {
+        this.sound.playSwish();
+        this.effects.spawnCallout(`SWISH +${pts}!`, position, '#38bdf8');
+        this.ui.showToast(`NOTHING BUT NET! +${pts}`);
+      } else {
+        this.effects.spawnCallout(`+${pts}`, position, '#fbbf24');
+        this.ui.showToast(`${shooter ? shooter.name : 'SCORE'} +${pts}`);
+      }
+
+      this.sound.playCrowdCheer(isThree ? 1.0 : 0.72);
+      this.effects.spawnBurst(position, isThree ? 0x38bdf8 : 0xff9d42, isThree ? 28 : 16, 6.0);
+
+      if (isThree || (shooter && shooter.anim.state === 'Dunk')) {
+        this.replayTimer = 1.45;
+        this.renderer.setReplayEffect(true);
+      }
+
+      setTimeout(() => {
+        if (this.phase === 'playing') this._resetBallToCenter();
+      }, 1500);
+    });
+
+    this.eventBus.on('ball:out_of_bounds', () => {
+      this.sound.playWhistle(0.28);
+      this.ball.deadBall = false;
+      this.offenseSide = this.offenseSide === 'home' ? 'away' : 'home';
+      this._resetBallToCenter();
+    });
+  }
+
+  startMatch() {
+    this.sound.unlock();
+    this.phase = 'playing';
+    this.ui.setScreen('playing');
+    this.sound.playWhistle(0.45);
+    this._resetBallToCenter();
+  }
+
+  pauseMatch() {
+    if (this.phase !== 'playing') return;
+    this.phase = 'paused';
+    this.ui.setScreen('paused');
+  }
+
+  resumeMatch() {
+    if (this.phase !== 'paused') return;
+    this.phase = 'playing';
+    this.ui.setScreen('playing');
+  }
+
+  restartMatch() {
+    this.scoreHome = 0;
+    this.scoreAway = 0;
+    this.quarter = 1;
+    this.clock = 180;
+    this.shotClock = 24;
+    this.offenseSide = 'home';
+    this.startMatch();
+  }
+
+  returnToMenu() {
+    this.phase = 'menu';
+    this.ui.setScreen('menu');
+  }
+
+  _resetBallToCenter() {
+    this.ball.releaseFromOwner();
+    this.ball.deadBall = false;
+    this.ball.shotInFlight = false;
+    this.ball.position.set(0, 1.35, 0);
+    this.ball.velocity.set(0, 0, 0);
+
+    const starterTeam = this.offenseSide === 'home' ? this.homeTeam : this.awayTeam;
+    const guard = starterTeam.players[0];
+    guard.position.set(this.offenseSide === 'home' ? -1.8 : 1.8, 0, 0);
+    this.ball.attachToPlayer(guard);
+    if (this.offenseSide === 'home') {
+      this.homeTeam.setControlledIndex(0);
+    }
+  }
+
+  _handlePlayerInput(dt) {
+    const actions = this.input.consumeActions();
+    if (actions.pause) {
+      if (this.phase === 'playing') this.pauseMatch();
+      else if (this.phase === 'paused') this.resumeMatch();
+    }
+    if (this.phase !== 'playing') return;
+
+    if (actions.cameraToggle) {
+      const m = this.camera.toggleMode();
+      this.ui.showToast(m === '2k' ? '2K CAM' : 'BROADCAST CAM');
+    }
+
+    const controlled = this.homeTeam.getControlledPlayer();
+    const hasBall = this.ball.owner === controlled;
+    const hoopPos = this.homeTeam.getTargetHoopPos();
+
+    const moveMag = Math.hypot(this.input.moveVec.x, this.input.moveVec.z);
+    if (moveMag > 0.05) {
+      const sprintMult = this.input.sprint && controlled.stamina > 10 ? 1.24 : 1.0;
+      if (this.input.sprint) controlled.stamina = Math.max(0, controlled.stamina - dt * 14);
+      controlled.velocity.x += this.input.moveVec.x * controlled.stats.speed * sprintMult * 5.2 * dt;
+      controlled.velocity.z += this.input.moveVec.z * controlled.stats.speed * sprintMult * 5.2 * dt;
+    }
+
+    if (actions.shotPressed) {
+      if (hasBall) {
+        controlled.startShotCharge();
+      } else if (this.ball.owner && this.ball.owner.team === 'away') {
+        const d = dist2D(controlled.position.x, controlled.position.z, this.ball.owner.position.x, this.ball.owner.position.z);
+        if (d < 1.35 && controlled.stealCooldown <= 0) {
+          controlled.stealCooldown = 1.4;
+          this.ball.attachToPlayer(controlled);
+          this.ui.showToast('STEAL!');
+        }
+      }
+    }
+
+    if (actions.shotReleased && hasBall && controlled.isChargingShot) {
+      controlled.releaseShot(this.ball, hoopPos);
+    }
+
+    if (actions.pass) {
+      if (hasBall) {
+        const mate = this.homeTeam.getBestPassTarget(controlled);
+        if (mate) {
+          controlled.passBall(this.ball, mate);
+          this.homeTeam.setControlledIndex(this.homeTeam.players.indexOf(mate));
+        }
+      } else {
+        this.homeTeam.switchToClosestToBall(this.ball);
+      }
+    }
+
+    if (actions.skill && hasBall) {
+      const dHoop = dist2D(controlled.position.x, controlled.position.z, hoopPos.x, hoopPos.z);
+      const type = dHoop < 4.5 ? 'euro' : dHoop > 7.5 ? 'stepback' : 'crossover';
+      controlled.triggerSkillMove(type, hoopPos);
+      this.ui.showToast(type.toUpperCase());
+    }
+
+    if (!this.ball.owner && !this.ball.shotInFlight && this.ball.position.y < 1.9) {
+      for (const p of [...this.homeTeam.players, ...this.awayTeam.players]) {
+        if (p.lastShooter === p) continue;
+        const d = dist2D(p.position.x, p.position.z, this.ball.position.x, this.ball.position.z);
+        if (d < 0.85) {
+          this.ball.attachToPlayer(p);
+          this.offenseSide = p.team;
+          if (p.team === 'home') {
+            this.homeTeam.setControlledIndex(this.homeTeam.players.indexOf(p));
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  startLoop() {
+    const loop = (now) => {
+      this.rafId = requestAnimationFrame(loop);
+      const rawDt = Math.min(0.05, (now - this.lastTime) / 1000);
+      this.lastTime = now;
+
+      this.input.update();
+      this._handlePlayerInput(rawDt);
+
+      let simDt = rawDt;
+      let isReplay = false;
+      if (this.replayTimer > 0) {
+        this.replayTimer -= rawDt;
+        simDt = rawDt * 0.35;
+        isReplay = true;
+        if (this.replayTimer <= 0) {
+          this.renderer.setReplayEffect(false);
+        }
+      }
+
+      this.elapsed += rawDt;
+      this.optimizer.update(rawDt);
+      this.excitement = Math.max(0.18, this.excitement - rawDt * 0.12);
+
+      if (this.phase === 'playing') {
+        this.clock -= simDt;
+        this.shotClock -= simDt;
+        if (this.shotClock <= 0) {
+          this.shotClock = 24;
+          this.sound.playWhistle(0.3);
+          this.offenseSide = this.offenseSide === 'home' ? 'away' : 'home';
+          this._resetBallToCenter();
+        }
+        if (this.clock <= 0) {
+          if (this.quarter < this.maxQuarters) {
+            this.quarter++;
+            this.clock = 180;
+            this.sound.playWhistle(0.5);
+            this.ui.showToast(`HIỆP ${this.quarter}`);
+          } else {
+            this.phase = 'ended';
+            this.sound.playWhistle(0.8);
+            this.ui.setScreen('ended');
+          }
+        }
+
+        const homeOff = this.offenseSide === 'home';
+        this.ai.update(simDt, homeOff ? this.homeTeam : this.awayTeam, homeOff ? this.awayTeam : this.homeTeam, this.ball, homeOff);
+      }
+
+      const homeHoop = this.homeTeam.getTargetHoopPos();
+      const awayHoop = this.awayTeam.getTargetHoopPos();
+
+      for (const p of this.homeTeam.players) {
+        p.update(simDt, this.ball, homeHoop, this.offenseSide !== 'home');
+      }
+      for (const p of this.awayTeam.players) {
+        p.update(simDt, this.ball, awayHoop, this.offenseSide !== 'away');
+      }
+
+      this.physics.step(this.ball, simDt);
+      this.court.update(rawDt, this.elapsed, this.excitement);
+      this.effects.update(rawDt);
+
+      const offenseDir = this.offenseSide === 'home' ? 1 : -1;
+      this.camera.update(rawDt, this.ball.position, this.ball.velocity, offenseDir, isReplay);
+
+      this.ui.updateHUD({
+        scoreHome: this.scoreHome,
+        scoreAway: this.scoreAway,
+        quarter: this.quarter,
+        clock: this.clock,
+        shotClock: this.shotClock,
+        fps: this.optimizer.fps,
+        controlledPlayer: this.homeTeam.getControlledPlayer(),
+        isGameOver: this.phase === 'ended'
+      });
+
+      this.renderer.render(this.scene, this.camera.instance);
+    };
+
+    this.rafId = requestAnimationFrame(loop);
+  }
+
+  dispose() {
+    if (this.rafId) cancelAnimationFrame(this.rafId);
+    this.input.dispose();
+    this.camera.dispose();
+    this.renderer.dispose();
+    this.gameScene.dispose();
+    this.optimizer.disposeAll();
+  }
+}
+
+// ===== js/main.js =====
+
+const canvas = document.getElementById('game-canvas');
+const uiRoot = document.getElementById('ui-root');
+
+const game = new HoopsGame(canvas, uiRoot);
+game.startLoop();
+
+window.addEventListener('beforeunload', () => {
+  game.dispose();
+});
+  </script>
+</body>
+</html>
